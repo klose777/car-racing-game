@@ -47,7 +47,7 @@
       <label><input type="radio" name="level" value="hard"><span data-i18n="hard"></span></label>
     </div>
   </fieldset>
-  <button id="start" class="go" data-focus data-i18n="startRace"></button>
+  <div class="row"><button id="start" class="go" data-focus data-i18n="startRace"></button><button id="playOnline" data-i18n="playOnline"></button></div>
   <p id="best"></p>
   <dl class="keys">
     <div><dt data-i18n="keySteer"></dt><dd data-i18n="keySteerHelp"></dd></div>
@@ -57,8 +57,39 @@
   <p class="tip" data-i18n="tip"></p>
 </main>
 
+<section id="online" class="screen" hidden>
+  <h2 data-i18n="playOnline"></h2>
+  <label class="field"><span data-i18n="yourName"></span><input id="playerName" type="text" maxlength="14" autocomplete="nickname" data-focus></label>
+  <button id="createRoom" class="go" data-i18n="createRoom"></button>
+  <form id="joinForm">
+    <label class="field"><span data-i18n="orJoin"></span><input id="roomInput" type="text" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" data-i18n-label="roomCode"></label>
+    <button data-i18n="join"></button>
+  </form>
+  <p id="netStatus" role="status"></p>
+  <button id="onlineBack" data-i18n="back"></button>
+</section>
+
+<section id="lobby" class="screen" hidden>
+  <p data-i18n="roomCode"></p>
+  <h2 id="roomCode"></h2>
+  <button id="copyLink" data-i18n="copyLink"></button>
+  <p id="playerCount"></p>
+  <ul id="playerList"></ul>
+  <fieldset id="roomLevel">
+    <legend data-i18n="difficulty"></legend>
+    <div class="choice">
+      <label><input type="radio" name="roomLevel" value="easy"><span data-i18n="easy"></span></label>
+      <label><input type="radio" name="roomLevel" value="normal"><span data-i18n="normal"></span></label>
+      <label><input type="radio" name="roomLevel" value="hard"><span data-i18n="hard"></span></label>
+    </div>
+  </fieldset>
+  <p id="lobbyNote"></p>
+  <div class="row"><button id="startOnline" class="go" data-focus data-i18n="startRace"></button><button id="leaveRoom" data-i18n="leaveRoom"></button></div>
+</section>
+
 <section id="pause" class="screen" hidden>
   <h2 data-i18n="pause"></h2>
+  <p id="pauseNote" data-i18n="pauseOnline"></p>
   <button id="resume" class="go" data-focus data-i18n="resume"></button>
   <button id="restart" data-i18n="restart"></button>
   <button id="toMenu" data-i18n="menu"></button>
@@ -73,11 +104,14 @@
 
 <script src="locales/en.js"></script>
 <script src="locales/az.js"></script>
+<script src="js/config.js"></script>
 <script src="js/i18n.js"></script>
 <script src="js/race.js"></script>
 <script src="js/sprites.js"></script>
 <script src="js/render.js"></script>
 <script src="js/audio.js"></script>
+<script src="js/net.js"></script>
+<script src="js/online.js"></script>
 <script src="js/main.js"></script>
 </body>
 </html>

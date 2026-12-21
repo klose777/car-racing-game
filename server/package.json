@@ -1,0 +1,11 @@
+{
+  "name": "car-racing-rooms",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Multiplayer room server for the car racing game",
+  "scripts": {
+    "dev": "wrangler dev --port 8787 --var ALLOWED_ORIGINS:*",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": { "wrangler": "^4.0.0" }
+}

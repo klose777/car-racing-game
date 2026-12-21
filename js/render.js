@@ -221,10 +221,10 @@
             const w = s * ROAD * 0.33 * FX, h = w * 0.65;
             if (w < 2 || cx + w < 0 || cx - w > W) continue;
             const lean = clamp((c.lean || 0) + (p.x - c.x) * -0.25 * clamp(w / 160, 0, 1) - 0 + sg.curve * 0.05, -1, 1);
-            const img = S.car(c.kind === 'rival' ? 'sport' : c.body, c.color, lean, n);
+            const img = S.car(c.kind === 'traffic' ? c.body : 'sport', c.color, lean, n);
             clipped(img, cx - w / 2, cy - h * 0.95, w, h, a.clip, alpha);
             if (n > 0.3 && cy < a.clip + 2) tail(cx, cy - h * 0.38, w, (n - 0.3) * 0.8);
-            if (c.kind === 'rival' && w > W * 0.045 && w < W * 0.3) label(c.name, cx, cy - h * 1.05, w);
+            if (c.kind !== 'traffic' && w > W * 0.045 && w < W * 0.3) label(c.name, cx, cy - h * 1.05, w, c.kind === 'remote');
           }
         }
         if (i === playerSeg) drawPlayer(p, n, dt, pct, sg, race);
@@ -246,12 +246,12 @@
       S.glow(ctx, x - w * 0.27, y, w * 0.26, '255,40,30', a); S.glow(ctx, x + w * 0.27, y, w * 0.26, '255,40,30', a);
       ctx.globalCompositeOperation = 'source-over';
     }
-    function label(name, x, y, w) {
+    function label(name, x, y, w, human) {
       const fs = clamp(w * 0.16, 11, 24);
       ctx.font = `600 ${fs}px "Barlow Condensed", sans-serif`; ctx.textAlign = 'center';
       const tw = ctx.measureText(name).width + fs;
-      ctx.fillStyle = 'rgba(16,18,26,.72)'; ctx.fillRect(x - tw / 2, y - fs * 1.15, tw, fs * 1.3);
-      ctx.fillStyle = '#f4efe4'; ctx.fillText(name, x, y - fs * 0.15);
+      ctx.fillStyle = human ? '#f4efe4' : 'rgba(16,18,26,.72)'; ctx.fillRect(x - tw / 2, y - fs * 1.15, tw, fs * 1.3);
+      ctx.fillStyle = human ? '#14161f' : '#f4efe4'; ctx.fillText(name, x, y - fs * 0.15);
     }
     function gantry(a, race) {
       const w = a.w * 1.22, h = a.s * 1500 * FX, th = h * 0.24, post = w * 0.035;

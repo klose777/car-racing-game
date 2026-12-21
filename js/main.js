@@ -8,7 +8,7 @@
   const track = R.buildTrack();
   const keys = new Set(), touch = { left: false, right: false, brake: false, nitro: false };
   const coarse = matchMedia('(pointer: coarse)').matches;
-  let mode = 'menu', race = null, difficulty = 'normal', acc = 0, last = 0, steer = 0, msgTimer = 0, shownPos = 0, bumpAt = 0, muted = false;
+  let mode = 'menu', race = null, difficulty = 'normal', acc = 0, last = 0, steer = 0, msgTimer = 0, shownPos = 0, bumpAt = 0, resultsAt = 0, muted = false;
   let demo = newDemo();
 
   const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
@@ -22,36 +22,54 @@
   }
 
   function show(screen) {
-    for (const id of ['menu', 'pause', 'results']) $(id).hidden = id !== screen;
+    for (const id of ['menu', 'online', 'lobby', 'pause', 'results']) $(id).hidden = id !== screen;
     $('hud').hidden = mode === 'menu' || mode === 'results';
+    $('pauseNote').hidden = !online(); $('restart').hidden = online();
     $('touch').hidden = !(coarse && mode === 'race');
     const btn = screen && $(screen).querySelector('[data-focus]');
     if (btn) btn.focus({ preventScroll: true });
   }
   function menu() { mode = 'menu'; race = null; demo = newDemo(); window.Sound.quiet(); paintBest(); show('menu'); }
-  function startRace() {
+  const online = () => !!(race && race.net);
+  function startRace() { begin(R.createRace({ track, difficulty })); }
+  function begin(newRace) {
     window.Sound.start(); window.Sound.play('beep');
-    race = R.createRace({ track, difficulty });
+    race = newRace;
     mode = 'race'; acc = 0; steer = 0; shownPos = 0; keys.clear();
     $('message').textContent = ''; $('lapList').innerHTML = '';
     show(null); document.activeElement && document.activeElement.blur();
   }
-  function pause() { if (mode !== 'race' || race.state === 'finished') return; mode = 'pause'; window.Sound.quiet(); show('pause'); }
+  function pause() { if (mode !== 'race' || race.state === 'finished') return; mode = 'pause'; keys.clear(); window.Sound.quiet(); show('pause'); }
   function resume() { mode = 'race'; keys.clear(); show(null); }
 
   function finish() {
-    const p = race.player, b = best[difficulty] || {};
+    if (online()) window.Online.finished(race.player.finish);
+    const mine = race, level = race.level, p = race.player, b = best[level] || {};
     const lap = Math.min(...p.lapTimes), newRace = !b.race || p.finish < b.race, newLap = !b.lap || lap < b.lap;
-    best[difficulty] = { race: newRace ? p.finish : b.race, lap: newLap ? lap : b.lap }; save(best);
+    best[level] = { race: newRace ? p.finish : b.race, lap: newLap ? lap : b.lap }; save(best);
     setTimeout(() => {
-      if (!race || race.state !== 'finished') return;
-      const rows = race.results(), me = rows.find(r => r.isPlayer);
+      if (race !== mine) return;
       mode = 'results';
-      $('resTitle').textContent = me.place === 1 ? t('win') : t('places')[me.place - 1];
+      paintResults();
       $('resNote').textContent = [t('bestLap', { time: R.formatTime(lap) }), newRace ? t('newRaceRecord') : newLap ? t('newLapRecord') : t('raceRecord', { time: R.formatTime(b.race) })].join(', ');
-      $('resBody').innerHTML = rows.map(r => `<tr class="${r.isPlayer ? 'me' : ''}"><td>${r.place}</td><td><i style="background:${r.color}"></i>${r.isPlayer ? t('you') : r.name}</td><td>${r.estimated ? '≈ ' : ''}${R.formatTime(r.time)}</td></tr>`).join('');
+      $('again').hidden = online(); $('toMenu2').textContent = t(online() ? 'backToRoom' : 'menu');
       window.Sound.quiet(); show('results');
     }, 2600);
+  }
+
+  function paintResults() {
+    const rows = race.results(), me = rows.find(r => r.isPlayer);
+    $('resTitle').textContent = me.place === 1 ? t('win') : t('places')[me.place - 1];
+    $('resBody').replaceChildren(...rows.map(r => {
+      const tr = document.createElement('tr'), dot = document.createElement('i');
+      if (r.isPlayer) tr.className = 'me';
+      dot.style.background = r.color;
+      // Names of other players are untrusted, so they only ever go in as text
+      tr.insertCell().textContent = r.place;
+      tr.insertCell().append(dot, r.isPlayer ? t('you') : r.name);
+      tr.insertCell().textContent = (r.estimated ? '≈ ' : '') + R.formatTime(r.time);
+      return tr;
+    }));
   }
 
   function input() {
@@ -100,10 +118,23 @@
     }
   }
 
+  /* Online races follow the shared clock and keep running in a paused or hidden window */
+  function catchUp(now) {
+    const target = window.Online.raceClock();
+    for (let i = 0; i < 150 && race.clock() < target - STEP; i++) {
+      const racing = mode === 'race', inp = racing ? input() : {};
+      race.step(STEP, inp); race.player.braking = racing && inp.brake && race.state === 'racing';
+      if (racing) handle(race.events, now); else if (race.events.includes('finish')) { mode = 'race'; show(null); handle(race.events, now); }
+    }
+    window.Online.sync(race);
+  }
+  setInterval(() => { if (document.hidden && online()) catchUp(performance.now()); }, 250);
+
   function frame(now) {
     const dt = Math.min(0.1, (now - last) / 1000 || 0); last = now;
+    if (online()) catchUp(now);
     if (mode === 'race') {
-      acc += dt;
+      if (!online()) acc += dt;
       while (acc >= STEP) {
         const inp = input();
         race.step(STEP, inp); race.player.braking = inp.brake && race.state === 'racing';
@@ -114,7 +145,9 @@
       window.Sound.engine(p.speed / R.MAX_SPEED, race.state === 'racing' && !p.braking && p.speed > 0, p.boosting, Math.abs(p.x) > 1);
       view.draw(race, dt); hud();
     } else if (mode === 'results') {
-      race.step(STEP, {}); view.draw(race, dt);
+      if (!online()) race.step(STEP, {});
+      else if (now - resultsAt > 500) { resultsAt = now; paintResults(); }
+      view.draw(race, dt);
     } else if (mode === 'pause') view.draw(race, 0);
     else { demo.step(STEP, {}); view.draw(demo, dt, 0.25); }
     requestAnimationFrame(frame);
@@ -136,6 +169,7 @@
   }
 
   addEventListener('keydown', e => {
+    if (e.target.matches && e.target.matches('input[type=text]')) return;
     if (/^(Arrow|Space)/.test(e.code) && mode === 'race') e.preventDefault();
     if (e.repeat) return;
     if (e.code === 'KeyM') return mute();
@@ -154,11 +188,18 @@
   }
   for (const r of document.querySelectorAll('input[name=level]')) r.addEventListener('change', () => { difficulty = r.value; paintBest(); });
   $('start').onclick = startRace; $('again').onclick = startRace; $('restart').onclick = startRace;
-  $('resume').onclick = resume; $('toMenu').onclick = menu; $('toMenu2').onclick = menu; $('mute').onclick = mute; $('pauseBtn').onclick = pause;
+  $('resume').onclick = resume; $('toMenu').onclick = exit; $('toMenu2').onclick = exit; $('mute').onclick = mute; $('pauseBtn').onclick = pause;
+
+  function exit() { if (!online()) return menu(); const again = mode === 'results'; menu(); if (again) window.Online.backToRoom(); else window.Online.leave(); }
 
   buildLanguagePicker();
+  window.Online.init({
+    show, menu, say,
+    begin: options => begin(R.createRace({ track, ...options })),
+    race: () => (online() ? race : null),
+  });
 
   window.__game = { get race() { return race; }, get mode() { return mode; } };
   const ready = document.fonts ? Promise.all(['italic 700 40px "Barlow Condensed"', '600 20px "Barlow Condensed"'].map(f => document.fonts.load(f, 'AƏ1'))) : Promise.resolve();
-  ready.catch(() => {}).then(() => { menu(); requestAnimationFrame(frame); });
+  ready.catch(() => {}).then(() => { menu(); window.Online.openInvite(); requestAnimationFrame(frame); });
 })();

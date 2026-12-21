@@ -30,6 +30,9 @@
     { name: 'Kamran', color: '#4b5563' },
   ];
 
+  // Colours for human players; index 0 is also the single-player car
+  const PLAYER_COLORS = ['#c8102e', ...RIVALS.map(r => r.color)];
+
   const mod = (a, n) => ((a % n) + n) % n;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const lerp = (a, b, t) => a + (b - a) * t;
@@ -117,7 +120,12 @@
     }
   }
 
-  /* ---------- Race ---------- */
+  /* ---------- Race ----------
+   * Single player: everything is simulated here.
+   * Online (opts.net = { humans: [{ id, name, color, me }], driver }): each browser simulates its own car,
+   * the driver also simulates the computer rivals, and everyone else's cars follow network updates.
+   * Traffic is a pure function of the seed and the race clock, so it needs no messages.
+   */
   function createRace(opts = {}) {
     const track = opts.track || buildTrack();
     const level = DIFFICULTY[opts.difficulty] || DIFFICULTY.normal;
@@ -127,8 +135,11 @@
 
     const player = { isPlayer: true, color: '#c8102e', z: -8 * 480, x: 0.4, speed: 0, nitro: 0.5, boosting: false, draft: false, steer: 0, lapTimes: [], lapStart: 0, finish: null };
 
+    const net = opts.net || null;
     const cars = [];
-    RIVALS.forEach((d, i) => {
+    const humans = net ? net.humans : [];
+    const bots = net ? RIVALS.filter(d => !humans.some(h => PLAYER_COLORS[h.color] === d.color)).slice(0, RIVALS.length + 1 - humans.length) : RIVALS;
+    bots.forEach((d, i) => {
       const skill = 1 - (i / (RIVALS.length - 1)) * level.spread * 2;
       cars.push({
         kind: 'rival', name: d.name, color: d.color,
@@ -137,6 +148,16 @@
         acc: 4300 + rand() * 500, wobble: rand() * 6, finish: null,
       });
     });
+    if (net) {
+      // Humans line up behind the computer rivals in an order drawn from the shared seed
+      const order = humans.map(h => ({ h, key: rand() })).sort((a, b) => a.key - b.key).map(o => o.h);
+      order.forEach((h, i) => {
+        const slot = bots.length + i;
+        const at = { id: h.id, name: h.name, color: PLAYER_COLORS[h.color], z: -(slot + 1) * 480, x: slot % 2 ? 0.4 : -0.4 };
+        if (h.me) Object.assign(player, at);
+        else cars.push({ kind: 'remote', ...at, tx: at.x, speed: 0, top: MAX_SPEED * 0.9, finish: null });
+      });
+    }
     const N = 16;
     for (let i = 0; i < N; i++) {
       const lane = LANES[Math.floor(rand() * 3)];
@@ -146,17 +167,39 @@
         z: 16000 + (i / N) * (L - 22000) + rand() * 3000,
         x: lane, tx: lane, speed: 4600 + rand() * 1700, top: 0,
       });
-      const c = cars[cars.length - 1]; c.top = c.speed;
+      const c = cars[cars.length - 1];
+      if (net) c.speed = 4700 + LANES.indexOf(lane) * 500; // one speed per lane, so traffic never meets itself
+      c.top = c.speed; c.z0 = c.z;
     }
 
-    const race = { track, L, player, cars, time: 0, countdown: 3.6, state: 'countdown', events: [], segAt, step, standings, position, lap };
+    const race = { track, L, player, cars, time: 0, countdown: opts.countdown == null ? 3.6 : opts.countdown, state: 'countdown', events: [], segAt, step, standings, position, lap, net, level: DIFFICULTY[opts.difficulty] ? opts.difficulty : 'normal', clock, receive, removeCar };
+    const simulated = c => !net || (c.kind === 'rival' && net.driver);
 
     function lap(z = player.z) { return clamp(Math.floor(z / L) + 1, 1, LAPS); }
     function rank(c) { return c.finish != null ? 1e12 - c.finish : c.z; }
     function standings() {
-      return [player, ...cars.filter(c => c.kind === 'rival')].sort((a, b) => rank(b) - rank(a));
+      return [player, ...cars.filter(c => c.kind !== 'traffic')].sort((a, b) => rank(b) - rank(a));
     }
     function position() { return standings().indexOf(player) + 1; }
+
+    /* Seconds since "go"; negative during the countdown */
+    function clock() { return race.state === 'countdown' ? -race.countdown : race.time; }
+
+    /* Network update for one car, measured at race time `at` */
+    function receive(car, at, z, x, speed, steer) { car.net = { at, z, x, speed, steer }; }
+    function removeCar(car) { const i = cars.indexOf(car); if (i >= 0) cars.splice(i, 1); }
+
+    /* Dead reckoning: predict where the car is now and glide towards that point */
+    function followNetwork(c, dt) {
+      const n = c.net;
+      if (!n) return;
+      const age = clamp(race.time - n.at, 0, 1);
+      const z = n.z + n.speed * age, gap = z - c.z;
+      c.speed = n.speed;
+      c.z = Math.abs(gap) > 3000 ? z : c.z + n.speed * dt * (race.time - n.at < 1 ? 1 : 0) + gap * Math.min(1, dt * 5);
+      c.x += (n.x - c.x) * Math.min(1, dt * 8);
+      c.tx = c.x; c.lean = n.steer;
+    }
 
     const ahead = (from, to) => mod(to - from, L);
     const overlap = (a, b, pad = 1) => Math.abs(a - b) < CAR_W * pad;
@@ -231,13 +274,17 @@
 
     function stepCars(dt) {
       const everyone = [...cars, player];
+      const pack = [player, ...cars.filter(c => c.kind === 'remote')];
+      const packZ = pack.reduce((sum, c) => sum + c.z, 0) / pack.length;
       for (const c of cars) {
+        if (net && c.kind === 'traffic') { c.z = c.z0 + c.speed * race.time; continue; }
+        if (!simulated(c)) { followNetwork(c, dt); continue; }
         let target = c.top;
         if (c.kind === 'rival') {
           const curve = Math.abs(segAt(c.z).curve);
           target *= 1 - curve * 0.014;
           // Mild rubber-banding keeps the gaps from growing too large
-          if (c.finish == null && player.finish == null) target *= 1 + clamp((player.z - c.z) / 60000, -0.06, 0.05);
+          if (c.finish == null && player.finish == null) target *= 1 + clamp((packZ - c.z) / 60000, -0.06, 0.05);
           if (c.finish != null) target = MAX_SPEED * 0.45;
         }
         const look = c.kind === 'rival' ? 5200 : 1400;
@@ -290,13 +337,20 @@
       for (const c of cars) {
         if (!overlap(p.x, c.x, 0.92)) continue;
         const g = ahead(p.z, c.z);
-        if (g < CAR_LEN && p.speed > c.speed) {
+        if (c.kind === 'remote') {
+          // Another person's car: a light touch that slows the car behind, never a crash
+          if (g < CAR_LEN && p.speed > c.speed) {
+            p.speed = c.speed * 0.97;
+            p.z = Math.max(p.z - 60, nearest(p.z, c.z) - CAR_LEN);
+            if (p.speed > 1000) race.events.push('bump');
+          }
+        } else if (g < CAR_LEN && p.speed > c.speed) {
           const hard = p.speed - c.speed > 1500;
           p.speed = c.speed * (hard ? 0.7 : 0.94);
           // c may be on another lap: keep the player on their own lap
           p.z = nearest(p.z, c.z) - CAR_LEN;
           race.events.push(hard ? 'crash' : 'bump');
-        } else if (g > L - CAR_LEN && c.speed > p.speed) {
+        } else if (g > L - CAR_LEN && c.speed > p.speed && simulated(c)) {
           c.speed = p.speed * 0.9;
           if (race.state === 'racing' && p.speed > 1000) race.events.push('bump');
         }
@@ -316,13 +370,13 @@
         }
       }
       for (const c of cars) {
-        if (c.kind === 'rival' && c.finish == null && c.z >= LAPS * L) c.finish = race.time;
+        if (c.kind === 'rival' && simulated(c) && c.finish == null && c.z >= LAPS * L) c.finish = race.time;
       }
     }
 
     /* Final table: times are estimated for cars still on the track */
     race.results = () => standings().map((c, i) => ({
-      place: i + 1, name: c.name, color: c.color, isPlayer: !!c.isPlayer,
+      place: i + 1, name: c.name, color: c.color, isPlayer: !!c.isPlayer, isHuman: c.kind === 'remote',
       time: c.finish != null ? c.finish : race.time + (LAPS * L - c.z) / (c.top * 0.95), estimated: c.finish == null,
     })).sort((a, b) => a.time - b.time).map((r, i) => ({ ...r, place: i + 1 }));
 
@@ -335,5 +389,5 @@
     return `${m}:${String(s).padStart(2, '0')}.${String(c).padStart(2, '0')}`;
   }
 
-  return { FIELD: RIVALS.length + 1, SEG, LAPS, MAX_SPEED, KMH, CAR_W, CAR_LEN, buildTrack, createRace, formatTime, mod, clamp, lerp, rng };
+  return { FIELD: RIVALS.length + 1, PLAYER_COLORS, SEG, LAPS, MAX_SPEED, KMH, CAR_W, CAR_LEN, buildTrack, createRace, formatTime, mod, clamp, lerp, rng };
 });

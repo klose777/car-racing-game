@@ -71,6 +71,23 @@ td:last-child { text-align: right; }
 td i { display: inline-block; width: 12px; height: 12px; margin-right: 10px; }
 tr.me td { background: var(--chalk); color: var(--ink); }
 
+/* Online play */
+input[type=text] { width: 100%; padding: .45em .6em; font-size: 22px; background: var(--chalk); color: var(--ink); border: 0; border-radius: 0; user-select: text; -webkit-user-select: text; }
+.field { display: block; width: 100%; }
+.field span { display: block; margin-bottom: 6px; }
+#joinForm { display: flex; gap: 12px; align-items: flex-end; width: 100%; }
+#joinForm button { padding: .6em 1.1em; }
+#roomInput { text-transform: uppercase; letter-spacing: .12em; }
+#roomCode { font-size: 88px; letter-spacing: .04em; user-select: text; -webkit-user-select: text; }
+#playerList { list-style: none; padding: 0; width: 100%; font-size: 20px; }
+#playerList li { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-bottom: 1px solid rgba(244, 239, 228, .16); }
+#playerList li.me { background: var(--chalk); color: var(--ink); }
+#playerList i { width: 12px; height: 12px; }
+#playerList small { margin-left: auto; font-size: 16px; }
+#netStatus:empty, #lobbyNote:empty { display: none; }
+fieldset:disabled { opacity: .6; }
+fieldset:disabled label { cursor: default; }
+
 /* Touch controls */
 #touch { position: fixed; inset: auto 0 0 0; display: flex; justify-content: space-between; padding: 0 max(18px, env(safe-area-inset-right)) max(22px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left)); pointer-events: none; }
 #touch div { display: flex; gap: 12px; align-items: flex-end; }
