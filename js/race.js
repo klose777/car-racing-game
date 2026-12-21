@@ -1,11 +1,11 @@
-/* Race logic: track, physics, rivals. Independent of the DOM so it can be tested in Node. */
+/* Race logic: physics, rivals, weather effects. Independent of the DOM so it can be tested in Node. */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory();
-  else root.Race = factory();
-})(typeof self !== 'undefined' ? self : this, function () {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./tracks.js'), require('./cars.js'));
+  else root.Race = factory(root.Tracks, root.Cars);
+})(typeof self !== 'undefined' ? self : this, function (Tracks, Cars) {
   'use strict';
 
-  const SEG = 200;            // length of one road segment
+  const { SEG, rng } = Tracks;
   const LAPS = 3;
   const MAX_SPEED = 12000;    // units per second
   const KMH = 240 / MAX_SPEED;
@@ -18,6 +18,13 @@
     easy:   { top: 0.84, spread: 0.07 },
     normal: { top: 0.90, spread: 0.07 },
     hard:   { top: 0.96, spread: 0.06 },
+  };
+
+  /* steer: response of the wheel, slide: pull to the outside of a curve, brake: braking force */
+  const WEATHER = {
+    clear: { steer: 1, slide: 1, brake: 1 },
+    rain:  { steer: 0.86, slide: 1.3, brake: 0.75 },
+    fog:   { steer: 1, slide: 1.05, brake: 0.95 },
   };
 
   const RIVALS = [
@@ -36,89 +43,6 @@
   const mod = (a, n) => ((a % n) + n) % n;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const lerp = (a, b, t) => a + (b - a) * t;
-  const easeInOut = (a, b, t) => lerp(a, b, 0.5 - Math.cos(t * Math.PI) / 2);
-
-  function rng(seed) {
-    let s = seed >>> 0;
-    return () => {
-      s = (s + 0x6d2b79f5) >>> 0;
-      let t = s;
-      t = Math.imul(t ^ (t >>> 15), t | 1);
-      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-  }
-
-  /* ---------- Track ---------- */
-  function buildTrack() {
-    const segs = [];
-    const lastY = () => (segs.length ? segs[segs.length - 1].y2 : 0);
-
-    function add(enter, hold, leave, curve, toY, zone) {
-      const y0 = lastY();
-      const n = enter + hold + leave;
-      for (let i = 0; i < n; i++) {
-        const c = i < enter ? curve * (i / enter) ** 2
-          : i < enter + hold ? curve
-          : easeInOut(curve, 0, (i - enter - hold) / leave);
-        segs.push({
-          i: segs.length, curve: c, zone, props: [],
-          y1: easeInOut(y0, toY, i / n),
-          y2: easeInOut(y0, toY, (i + 1) / n),
-        });
-      }
-    }
-
-    // Boulevard → city → oil field → hills → boulevard
-    add(60, 130, 60, 0, 0, 'boulevard');
-    add(50, 90, 50, 2.2, 0, 'boulevard');
-    add(50, 70, 50, -3, 900, 'boulevard');
-    add(40, 60, 40, 0, 200, 'city');
-    add(40, 60, 40, 4.4, 600, 'city');
-    add(40, 50, 40, -4.4, 1600, 'city');
-    add(60, 80, 60, 0, 2600, 'city');
-    add(50, 90, 50, 2.6, 800, 'oilfield');
-    add(40, 60, 40, 0, 1800, 'oilfield');
-    add(40, 60, 40, 0, 500, 'oilfield');
-    add(50, 110, 50, -3.6, 1500, 'oilfield');
-    add(50, 60, 50, 5, 3200, 'hills');
-    add(40, 40, 40, -5, 4200, 'hills');
-    add(40, 50, 40, 3.4, 2400, 'hills');
-    add(60, 90, 60, 0, 900, 'hills');
-    add(50, 100, 50, -2.4, 0, 'boulevard');
-    add(50, 100, 50, 0, 0, 'boulevard');
-
-    decorate(segs);
-    return { segs, length: segs.length * SEG };
-  }
-
-  function decorate(segs) {
-    const r = rng(1918);
-    const put = (i, type, x) => { if (segs[i]) segs[i].props.push({ type, x }); };
-    for (let i = 6; i < segs.length; i++) {
-      const s = segs[i];
-      if (s.zone !== 'hills' && s.zone !== 'oilfield' && i % 24 === 0) {
-        put(i, 'lamp', -1.28); put(i, 'lampR', 1.28);
-      }
-      if (Math.abs(s.curve) > 3 && i % 10 === 0) {
-        put(i, s.curve > 0 ? 'chevR' : 'chevL', s.curve > 0 ? -1.35 : 1.35);
-      }
-      const side = r() < 0.5 ? -1 : 1;
-      if (s.zone === 'boulevard') {
-        if (i % 12 === 5) { put(i, 'palm', -1.6); put(i, 'palm', 1.6); }
-        if (r() < 0.05) put(i, 'bush', side * (2 + r() * 2));
-      } else if (s.zone === 'city') {
-        if (i % 14 === 3) { put(i, r() < 0.5 ? 'block' : 'block2', -3.1 - r()); put(i, r() < 0.5 ? 'block' : 'block2', 3.1 + r()); }
-        if (i % 16 === 9) put(i, 'cypress', side * 1.65);
-      } else if (s.zone === 'oilfield') {
-        if (i % 26 === 7) put(i, 'pump', side * (2.4 + r() * 1.6));
-        if (r() < 0.12) put(i, r() < 0.5 ? 'rock' : 'bush', side * (1.5 + r() * 4));
-      } else {
-        if (r() < 0.16) put(i, r() < 0.65 ? 'cypress' : 'rock', side * (1.6 + r() * 4));
-      }
-      if (i % 210 === 100) put(i, ['adSea', 'adTea', 'adRoad'][Math.floor(i / 210) % 3], side * 1.95);
-    }
-  }
 
   /* ---------- Race ----------
    * Single player: everything is simulated here.
@@ -127,13 +51,16 @@
    * Traffic is a pure function of the seed and the race clock, so it needs no messages.
    */
   function createRace(opts = {}) {
-    const track = opts.track || buildTrack();
+    const track = opts.track || Tracks.build('coast');
+    const weather = WEATHER[opts.weather] ? opts.weather : 'clear', air = WEATHER[weather];
+    const carW = CAR_W / track.width; // on a narrow road the same car takes up more of the width
     const level = DIFFICULTY[opts.difficulty] || DIFFICULTY.normal;
     const rand = rng(opts.seed == null ? Date.now() : opts.seed);
     const L = track.length;
     const segAt = z => track.segs[Math.floor(mod(z, L) / SEG) % track.segs.length];
 
-    const player = { isPlayer: true, color: '#c8102e', z: -8 * 480, x: 0.4, speed: 0, nitro: 0.5, boosting: false, draft: false, steer: 0, lapTimes: [], lapStart: 0, finish: null };
+    const car = opts.car || {};
+    const player = { isPlayer: true, color: car.color || '#c8102e', body: car.body || 'sport', stats: car.stats || Cars.stats('sport'), z: -8 * 480, x: 0.4, speed: 0, nitro: 0.5, boosting: false, draft: false, steer: 0, lapTimes: [], lapStart: 0, finish: null };
 
     const net = opts.net || null;
     const cars = [];
@@ -142,7 +69,7 @@
     bots.forEach((d, i) => {
       const skill = 1 - (i / (RIVALS.length - 1)) * level.spread * 2;
       cars.push({
-        kind: 'rival', name: d.name, color: d.color,
+        kind: 'rival', name: d.name, color: d.color, body: Cars.IDS[(i * 2 + 1) % Cars.IDS.length],
         z: -(i + 1) * 480, x: i % 2 ? 0.4 : -0.4, tx: i % 2 ? 0.4 : -0.4,
         speed: 0, top: MAX_SPEED * (level.top + level.spread) * skill,
         acc: 4300 + rand() * 500, wobble: rand() * 6, finish: null,
@@ -153,12 +80,12 @@
       const order = humans.map(h => ({ h, key: rand() })).sort((a, b) => a.key - b.key).map(o => o.h);
       order.forEach((h, i) => {
         const slot = bots.length + i;
-        const at = { id: h.id, name: h.name, color: PLAYER_COLORS[h.color], z: -(slot + 1) * 480, x: slot % 2 ? 0.4 : -0.4 };
+        const at = { id: h.id, name: h.name, color: PLAYER_COLORS[h.color], body: h.body || 'sport', z: -(slot + 1) * 480, x: slot % 2 ? 0.4 : -0.4 };
         if (h.me) Object.assign(player, at);
         else cars.push({ kind: 'remote', ...at, tx: at.x, speed: 0, top: MAX_SPEED * 0.9, finish: null });
       });
     }
-    const N = 16;
+    const N = track.traffic;
     for (let i = 0; i < N; i++) {
       const lane = LANES[Math.floor(rand() * 3)];
       cars.push({
@@ -172,7 +99,7 @@
       c.top = c.speed; c.z0 = c.z;
     }
 
-    const race = { track, L, player, cars, time: 0, countdown: opts.countdown == null ? 3.6 : opts.countdown, state: 'countdown', events: [], segAt, step, standings, position, lap, net, level: DIFFICULTY[opts.difficulty] ? opts.difficulty : 'normal', clock, receive, removeCar };
+    const race = { track, weather, L, player, cars, time: 0, countdown: opts.countdown == null ? 3.6 : opts.countdown, state: 'countdown', events: [], segAt, step, standings, position, lap, net, level: DIFFICULTY[opts.difficulty] ? opts.difficulty : 'normal', clock, receive, removeCar };
     const simulated = c => !net || (c.kind === 'rival' && net.driver);
 
     function lap(z = player.z) { return clamp(Math.floor(z / L) + 1, 1, LAPS); }
@@ -202,7 +129,7 @@
     }
 
     const ahead = (from, to) => mod(to - from, L);
-    const overlap = (a, b, pad = 1) => Math.abs(a - b) < CAR_W * pad;
+    const overlap = (a, b, pad = 1) => Math.abs(a - b) < carW * pad;
 
     function step(dt, input) {
       race.events.length = 0;
@@ -226,7 +153,7 @@
     }
 
     function stepPlayer(dt, input) {
-      const p = player;
+      const p = player, st = p.stats;
       const seg = segAt(p.z);
       const pct = p.speed / MAX_SPEED;
       p.steer = input.steer || 0;
@@ -238,27 +165,33 @@
       });
       p.boosting = !!input.nitro && p.nitro > 0 && p.speed > MAX_SPEED * 0.2 && !(p.dry && p.nitro < 0.15);
       p.dry = !!input.nitro && (p.nitro <= 0 || (p.dry && p.nitro < 0.15));
-      p.nitro = clamp(p.nitro + dt * (p.boosting ? -0.34 : p.draft ? 0.3 : 0.045), 0, 1);
+      p.nitro = clamp(p.nitro + dt * (p.boosting ? -0.34 / st.nitro : (p.draft ? 0.3 : 0.045) * st.nitro), 0, 1);
 
-      const top = MAX_SPEED * (p.boosting ? 1.22 : 1);
+      const top = MAX_SPEED * st.top * (p.boosting ? 1.22 : 1);
       const off = Math.abs(p.x) > 1;
-      if (input.brake) p.speed -= 9500 * dt;
+      if (input.brake) p.speed -= 9500 * air.brake * dt;
       else if (input.throttle || p.boosting) {
-        if (p.speed < top) p.speed = Math.min(top, p.speed + (p.boosting ? 7000 : 5200 * (1 - 0.62 * pct)) * dt);
+        if (p.speed < top) p.speed = Math.min(top, p.speed + (p.boosting ? 7000 : 5200 * (1 - 0.62 * pct)) * st.acc * dt);
         else p.speed -= 2600 * dt;
       } else p.speed -= 2400 * dt;
-      if (off && p.speed > MAX_SPEED * 0.32) p.speed -= 9000 * dt;
+      if (off && !track.wall && p.speed > MAX_SPEED * 0.32) p.speed -= 9000 * dt;
       p.speed = Math.max(0, p.speed);
 
-      const grip = dt * 2 * Math.min(1, pct * 1.6);
+      const grip = dt * 2 * Math.min(1, pct * 1.6) * air.steer * Math.sqrt(st.grip);
       p.x += p.steer * grip;
-      p.x -= dt * 2 * pct * pct * seg.curve * 0.2;
-      p.x = clamp(p.x, -2.2, 2.2);
+      p.x -= dt * 2 * pct * pct * seg.curve * 0.2 * air.slide / st.grip;
+      const edge = track.wall || 2.2;
+      if (track.wall && Math.abs(p.x) > edge) {
+        // Scraping along a stone wall
+        if (p.speed > MAX_SPEED * 0.35) p.speed -= 14000 * dt;
+        if (p.speed > 2500) race.events.push('scrape');
+      }
+      p.x = clamp(p.x, -edge, edge);
 
       const from = Math.floor(p.z / SEG);
       p.z += p.speed * dt;
       const to = Math.floor(p.z / SEG);
-      if (off) {
+      if (off && !track.wall) {
         for (let i = from + 1; i <= to; i++) {
           const s = track.segs[mod(i, track.segs.length)];
           const hit = s.props.find(o => Math.abs(o.x - p.x) < PROP_HIT);
@@ -282,7 +215,7 @@
         let target = c.top;
         if (c.kind === 'rival') {
           const curve = Math.abs(segAt(c.z).curve);
-          target *= 1 - curve * 0.014;
+          target *= 1 - curve * 0.014 * air.slide;
           // Mild rubber-banding keeps the gaps from growing too large
           if (c.finish == null && player.finish == null) target *= 1 + clamp((packZ - c.z) / 60000, -0.06, 0.05);
           if (c.finish != null) target = MAX_SPEED * 0.45;
@@ -306,7 +239,7 @@
         const nx = c.x + dx;
         // Never steer into a car that is alongside
         const sideBlocked = everyone.some(o => {
-          if (o === c || Math.abs(o.x - nx) >= CAR_W * 1.05 || Math.abs(o.x - nx) >= Math.abs(o.x - c.x)) return false;
+          if (o === c || Math.abs(o.x - nx) >= carW * 1.05 || Math.abs(o.x - nx) >= Math.abs(o.x - c.x)) return false;
           const g = ahead(c.z, o.z);
           return g < CAR_LEN || g > L - CAR_LEN;
         });
@@ -389,5 +322,5 @@
     return `${m}:${String(s).padStart(2, '0')}.${String(c).padStart(2, '0')}`;
   }
 
-  return { FIELD: RIVALS.length + 1, PLAYER_COLORS, SEG, LAPS, MAX_SPEED, KMH, CAR_W, CAR_LEN, buildTrack, createRace, formatTime, mod, clamp, lerp, rng };
+  return { FIELD: RIVALS.length + 1, PLAYER_COLORS, WEATHER: Object.keys(WEATHER), SEG, LAPS, MAX_SPEED, KMH, CAR_W, CAR_LEN, createRace, formatTime, mod, clamp, lerp, rng };
 });

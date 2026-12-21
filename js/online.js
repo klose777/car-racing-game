@@ -6,7 +6,9 @@
   const NAME_KEY = 'car-racing-game.name';
   const SEND_EVERY = 0.1; // seconds between position updates
 
-  let game = null, conn = null, room = null, myId = null, startAt = 0, sentAt = -1;
+  const REACTIONS = ['📣', '👍', '😂', '🔥', '😡', '👋']; // 0 is the horn
+  let pickers = null;
+  let game = null, conn = null, room = null, myId = null, startAt = 0, sentAt = -1, reactedAt = 0;
 
   const savedName = () => { try { return localStorage.getItem(NAME_KEY) || ''; } catch { return ''; } };
   const saveName = n => { try { localStorage.setItem(NAME_KEY, n); } catch { /* remembered for this visit only */ } };
@@ -31,7 +33,20 @@
     };
     $('startOnline').onclick = () => conn && conn.send({ t: 'start' });
     $('leaveRoom').onclick = () => { leave(); game.show('menu'); };
-    for (const r of document.querySelectorAll('input[name=roomLevel]')) r.onchange = () => conn && conn.send({ t: 'level', level: r.value });
+    const set = key => value => conn && conn.send({ t: 'set', key, value });
+    pickers = {
+      track: root.UI.choice('roomTrack', 'track', root.Tracks.IDS, 'coast', set('track')),
+      weather: root.UI.choice('roomWeather', 'weather', [...root.Race.WEATHER, 'random'], 'clear', set('weather')),
+      level: root.UI.choice('roomLevel', 'difficulty', ['easy', 'normal', 'hard'], 'normal', set('level')),
+      races: root.UI.choice('roomRaces', 'races', [[1, 'oneRace'], [3, 'tour3'], [5, 'tour5']], 1, set('races')),
+    };
+    $('reactions').replaceChildren(...REACTIONS.map((icon, k) => {
+      const b = document.createElement('button');
+      b.textContent = icon; b.title = k ? String(k) : 'H';
+      if (!k) b.dataset.i18nLabel = 'horn';
+      b.onclick = () => { react(k); b.blur(); };
+      return b;
+    }));
   }
 
   const inviteLink = () => `${location.href.split('#')[0]}#room-${conn.code}`;
@@ -49,7 +64,7 @@
     const name = $('playerName').value.trim() ;
     saveName(name);
     status(t('connecting'));
-    conn = root.Net.join({ code, create, name, onMessage: receive, onClose: closed });
+    conn = root.Net.join({ code, create, name, body: root.Garage.car().body, onMessage: receive, onClose: closed });
   }
 
   function closed(reason) {
@@ -80,7 +95,7 @@
       }
       case 'start':
         startAt = m.at; sentAt = -1;
-        game.begin({ seed: m.seed, difficulty: m.level, countdown: (startAt - conn.now()) / 1000, net: { driver: m.driver === myId, humans: m.players.map(p => ({ ...p, me: p.id === myId })) } });
+        game.begin({ seed: m.seed, track: m.track, weather: m.weather, difficulty: m.level, countdown: (startAt - conn.now()) / 1000, net: { driver: m.driver === myId, humans: m.players.map(p => ({ ...p, me: p.id === myId })) } });
         break;
       case 'state': { const c = car(m.id); if (c) race.receive(c, m.at, ...m.s); break; }
       case 'bots':
@@ -89,6 +104,7 @@
           if (b) { race.receive(c, m.at, b[0], b[1], b[2], 0); c.finish = b[3]; }
         });
         break;
+      case 'react': { const c = car(m.id); if (c && REACTIONS[m.k]) showReaction(c, m.k, race); break; }
       case 'finish': { const c = car(m.id); if (c) c.finish = m.time; break; }
       case 'left': {
         const c = car(m.id);
@@ -96,6 +112,24 @@
         break;
       }
     }
+  }
+
+  /* Horn (0) or emoji (1–5): shown above the car and in the feed */
+  function react(k) {
+    const race = game.race(), now = performance.now();
+    if (!conn || !race || now - reactedAt < 350) return;
+    reactedAt = now;
+    conn.send({ t: 'react', k });
+    showReaction(race.player, k, race);
+  }
+  function showReaction(c, k, race) {
+    c.say = { text: REACTIONS[k], until: performance.now() + 2200 };
+    if (k === 0) root.Sound.horn(c === race.player ? 1 : Math.max(0.15, 1 - Math.abs(c.z - race.player.z) / 12000));
+    const li = document.createElement('li');
+    li.textContent = `${c === race.player ? t('you') : c.name} ${REACTIONS[k]}`; // text only: names come from other people
+    $('feed').append(li);
+    while ($('feed').children.length > 4) $('feed').firstChild.remove();
+    setTimeout(() => li.remove(), 3500);
   }
 
   /* Sends the own car, and for the driver also the computer rivals */
@@ -120,22 +154,27 @@
     $('roomCode').textContent = conn.code;
     $('copyLink').textContent = t('copyLink');
     $('playerCount').textContent = t('players', { count: room.players.length, total: root.Race.FIELD });
-    $('playerList').replaceChildren(...room.players.map(p => {
+    $('playerList').replaceChildren(...(room.tour ? [...room.players].sort((a, b) => b.points - a.points) : room.players).map(p => {
       const li = document.createElement('li'), dot = document.createElement('i'), mark = document.createElement('small');
       if (p.id === myId) li.className = 'me';
       dot.style.background = root.Race.PLAYER_COLORS[p.color];
       li.append(dot, p.name); // text only: names come from other people
       if (p.id === room.host) { mark.textContent = t('hostMark'); li.append(mark); }
+      if (room.tour) { const b = document.createElement('b'); b.textContent = t('points', { n: p.points }); li.append(b); }
       return li;
     }));
-    $('roomLevel').disabled = !host || waiting;
-    document.querySelector(`input[name=roomLevel][value=${room.level}]`).checked = true;
+    const tour = room.tour, touring = !!tour && tour.done < tour.total, over = !!tour && !touring;
+    for (const key in pickers) { pickers[key].set(room[key]); pickers[key].disable(!host || waiting || touring); }
+    const top = Math.max(...room.players.map(p => p.points));
+    const leaders = room.players.filter(p => p.points === top).map(p => p.name).join(', '); // a tie has several champions
+    $('tourNote').textContent = over ? t('champion', { name: leaders }) : touring && !waiting ? t('tourProgress', { done: tour.done, total: tour.total, track: t(room.next) }) : '';
     $('startOnline').hidden = !host || waiting;
+    $('startOnline').textContent = t(touring && tour.done ? 'nextRace' : 'startRace');
     $('lobbyNote').textContent = waiting ? t('waitRace') : host ? (room.players.length < root.Race.FIELD ? t('botsFill') : '') : t('waitHost');
   }
 
   root.Online = {
-    init, openInvite, sync, leave,
+    init, openInvite, sync, leave, react,
     backToRoom() { if (conn) conn.send({ t: 'back' }); showLobby(); },
     raceClock: () => (conn ? (conn.now() - startAt) / 1000 : Infinity),
     finished: time => conn && conn.send({ t: 'finish', time: Math.round(time * 1000) / 1000 }),

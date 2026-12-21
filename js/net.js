@@ -5,7 +5,7 @@
   const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(5)), b => ALPHABET[b % ALPHABET.length]).join('');
   const cleanCode = s => String(s).toUpperCase().replace(/[^A-HJ-NP-Z2-9]/g, '').slice(0, 5);
 
-  function join({ code, create, name, onMessage, onClose }) {
+  function join({ code, create, name, body, onMessage, onClose }) {
     const ws = new WebSocket(`${root.GAME_CONFIG.server}/room/${code}${create ? '?create=1' : ''}`);
     let offset = 0, bestTrip = Infinity, timer = 0, reason = 'offline', left = false;
     const send = m => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m)); };
@@ -14,7 +14,7 @@
 
     ws.onopen = () => {
       clearTimeout(giveUp);
-      send({ t: 'name', name });
+      send({ t: 'name', name, body });
       for (let i = 0; i < 5; i++) setTimeout(ping, i * 150);
       timer = setInterval(ping, 5000);
     };

@@ -1,6 +1,12 @@
 # Caspian Circuit
 
-A car racing game that runs in the browser. Seven rivals, three laps: the race starts at sunset and ends at night, on a road through a boulevard, a city, an oil field and hills. Available in English and Azerbaijani.
+A car racing game that runs in the browser: seven rivals, three laps, and a time of day that changes with every lap. Available in English and Azerbaijani.
+
+- **Tracks:** the Caspian coast, the snowy Shahdag serpentine, and narrow Old City streets between stone walls.
+- **Weather:** clear, rain (snow on Shahdag) with less grip, or fog. *Random* picks one per race.
+- **Garage:** five cars with different speed, acceleration, handling and nitro. Coins from races buy cars and upgrades.
+- **World records:** a shared table of the best race time per track.
+- **Rooms:** race with friends online, as a single race or a cup of three or five, with a horn and emoji.
 
 ## Run
 
@@ -20,6 +26,8 @@ npm start   # requires python3
 | ↓ / S | brake |
 | ← → / A D | steer |
 | Space / Shift | nitro |
+| H | horn |
+| 1–5 | emoji (in rooms) |
 | P / Esc | pause |
 | M | sound |
 
@@ -29,14 +37,15 @@ Nitro refills over time, and faster when you drive right behind another car (sli
 
 ## Playing with friends
 
-Choose **Play with friends**, create a room and send the invite link or the five-letter code. A race takes 2 to 8 people on different computers or phones; computer rivals fill the empty places. The host picks the difficulty and starts the race.
+Choose **Play with friends**, create a room and send the invite link or the five-letter code. A race takes 2 to 8 people on different computers or phones; computer rivals fill the empty places. The host picks the track, weather, difficulty and number of races, and starts the race. In a cup the track changes after every race and points (10, 8, 6, 5, 4, 3, 2, 1) go by place among the people in the room. Your choice of car counts in rooms; upgrades do not.
 
 How it works:
 
-- `server/` is a Cloudflare Worker. Each room is one Durable Object that relays messages over WebSockets. It stores nothing: a room disappears when the last player leaves.
+- `server/` is a Cloudflare Worker. Each room is one Durable Object that relays messages over WebSockets. Rooms are not stored: a room disappears when the last player leaves.
+- World records are kept in one more Durable Object. A time is sent only when the player presses the button, and stores a name, a random player id, the car and the time. Send the same id again to improve or rename a row.
 - Each browser simulates its own car and sends its position 10 times a second. Other cars are predicted between updates, so they can appear slightly off when the connection is slow.
 - One player's browser also simulates the computer rivals. If that player leaves, another one takes over.
-- Results are reported by the players' browsers, so this is meant for playing with friends, not for ranked competition.
+- Results and record times are reported by the players' browsers. The server refuses impossible times but cannot prove the rest, so treat the table as friendly.
 
 To run the server locally:
 
@@ -62,7 +71,12 @@ The menu picks it up automatically, and `npm test` checks that no key is missing
 
 | File | Contents |
 |---|---|
-| `js/race.js` | track, physics, rival behaviour, results (no DOM) |
+| `js/race.js` | physics, weather effects, rival behaviour, results (no DOM) |
+| `js/tracks.js` | track shapes and roadside objects (no DOM) |
+| `js/cars.js` | cars, upgrades, prices and prizes (no DOM) |
+| `js/garage.js` | coins, owned cars, garage screen |
+| `js/records.js` | world records screen and sending a time |
+| `js/ui.js` | shared option row |
 | `js/render.js` | pseudo-3D road, sky, city skyline |
 | `js/sprites.js` | cars and roadside objects drawn in code |
 | `js/audio.js` | engine and effects made with WebAudio |
@@ -73,7 +87,7 @@ The menu picks it up automatically, and `npm test` checks that no key is missing
 | `js/main.js` | screens, input, HUD, records |
 | `server/` | multiplayer room server |
 
-To change the track, see `buildTrack()` in `js/race.js`; for difficulty, see `DIFFICULTY` in the same file.
+To add a track, add an entry to `TRACKS` and `DECORATE` in `js/tracks.js`, its colours to `SKIES` and `KERBS` in `js/render.js`, and its name to the locale files. For difficulty, see `DIFFICULTY` in `js/race.js`.
 
 ## Tests
 
@@ -81,6 +95,6 @@ To change the track, see `buildTrack()` in `js/race.js`; for difficulty, see `DI
 npm test
 ```
 
-A simple bot drives a full race at every difficulty level, an online race is simulated with network delay, and the locale files are checked against each other.
+A simple bot drives a full race on every track, in every weather and at every difficulty level, an online race is simulated with network delay, and the locale files are checked against each other.
 
 Font: Barlow Condensed (SIL Open Font License, `fonts/OFL.txt`).

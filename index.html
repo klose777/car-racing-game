@@ -24,6 +24,8 @@
     <div class="speed"><b id="speed">0</b><span data-i18n="speedUnit"></span></div>
     <div id="nitro"><span id="nitroText"></span><div class="bar"><div id="nitroFill"></div></div></div>
   </div>
+  <ul id="feed"></ul>
+  <div id="reactions"></div>
   <div id="message" role="status"></div>
 </div>
 
@@ -38,24 +40,34 @@
     <button id="mute" class="quiet" aria-pressed="false"></button>
   </div>
   <h1 data-i18n="title"></h1>
-  <p class="lead" data-i18n="lead"></p>
-  <fieldset>
-    <legend data-i18n="difficulty"></legend>
-    <div class="choice">
-      <label><input type="radio" name="level" value="easy"><span data-i18n="easy"></span></label>
-      <label><input type="radio" name="level" value="normal" checked><span data-i18n="normal"></span></label>
-      <label><input type="radio" name="level" value="hard"><span data-i18n="hard"></span></label>
-    </div>
-  </fieldset>
+  <div id="trackChoice"></div>
+  <div id="weatherChoice"></div>
+  <div id="levelChoice"></div>
   <div class="row"><button id="start" class="go" data-focus data-i18n="startRace"></button><button id="playOnline" data-i18n="playOnline"></button></div>
+  <div class="row"><button id="openGarage" data-i18n="garage"></button><button id="openRecords" data-i18n="records"></button><b class="coins"></b></div>
   <p id="best"></p>
-  <dl class="keys">
-    <div><dt data-i18n="keySteer"></dt><dd data-i18n="keySteerHelp"></dd></div>
-    <div><dt data-i18n="keyNitro"></dt><dd data-i18n="keyNitroHelp"></dd></div>
-    <div><dt data-i18n="keyPause"></dt><dd data-i18n="keyPauseHelp"></dd></div>
-  </dl>
+  <p class="tip keys" data-i18n="keys"></p>
   <p class="tip" data-i18n="tip"></p>
 </main>
+
+<section id="garage" class="screen" hidden>
+  <div class="settings"><h2 data-i18n="garage"></h2><b class="coins"></b></div>
+  <div id="carList" class="choice wrap"></div>
+  <div id="carStats"></div>
+  <div class="field"><span data-i18n="colour"></span><div id="carColors"></div></div>
+  <div class="field"><span data-i18n="upgrades"></span><div id="carUpgrades"></div></div>
+  <p id="garageNote" role="status"></p>
+  <div class="row"><button id="buyCar" class="go"></button><button id="garageBack" data-focus data-i18n="back"></button></div>
+</section>
+
+<section id="records" class="screen" hidden>
+  <h2 data-i18n="worldRecords"></h2>
+  <div id="recordTrack"></div>
+  <p class="tip" data-i18n="recordsNote"></p>
+  <p id="recordStatus" role="status"></p>
+  <table><tbody id="recordBody"></tbody></table>
+  <button id="recordsBack" data-focus data-i18n="back"></button>
+</section>
 
 <section id="online" class="screen" hidden>
   <h2 data-i18n="playOnline"></h2>
@@ -75,14 +87,11 @@
   <button id="copyLink" data-i18n="copyLink"></button>
   <p id="playerCount"></p>
   <ul id="playerList"></ul>
-  <fieldset id="roomLevel">
-    <legend data-i18n="difficulty"></legend>
-    <div class="choice">
-      <label><input type="radio" name="roomLevel" value="easy"><span data-i18n="easy"></span></label>
-      <label><input type="radio" name="roomLevel" value="normal"><span data-i18n="normal"></span></label>
-      <label><input type="radio" name="roomLevel" value="hard"><span data-i18n="hard"></span></label>
-    </div>
-  </fieldset>
+  <p id="tourNote"></p>
+  <div id="roomTrack"></div>
+  <div id="roomWeather"></div>
+  <div id="roomLevel"></div>
+  <div id="roomRaces"></div>
   <p id="lobbyNote"></p>
   <div class="row"><button id="startOnline" class="go" data-focus data-i18n="startRace"></button><button id="leaveRoom" data-i18n="leaveRoom"></button></div>
 </section>
@@ -98,7 +107,13 @@
 <section id="results" class="screen" hidden>
   <h2 id="resTitle"></h2>
   <p id="resNote"></p>
+  <p id="resCoins"></p>
   <table><tbody id="resBody"></tbody></table>
+  <form id="recordForm">
+    <label class="field"><span data-i18n="yourName"></span><input id="recordName" type="text" maxlength="14" autocomplete="nickname"></label>
+    <button data-i18n="sendRecord"></button>
+    <p id="recordNote" role="status"></p>
+  </form>
   <div class="row"><button id="again" class="go" data-focus data-i18n="raceAgain"></button><button id="toMenu2" data-i18n="menu"></button></div>
 </section>
 
@@ -106,10 +121,15 @@
 <script src="locales/az.js"></script>
 <script src="js/config.js"></script>
 <script src="js/i18n.js"></script>
+<script src="js/tracks.js"></script>
+<script src="js/cars.js"></script>
 <script src="js/race.js"></script>
 <script src="js/sprites.js"></script>
 <script src="js/render.js"></script>
 <script src="js/audio.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/garage.js"></script>
+<script src="js/records.js"></script>
 <script src="js/net.js"></script>
 <script src="js/online.js"></script>
 <script src="js/main.js"></script>

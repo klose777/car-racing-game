@@ -7,28 +7,59 @@
   const ROAD = 1800, CAM_H = 1150, DEPTH = 0.84, DRAW = 230;
   const PLAYER_Z = CAM_H * DEPTH * 1.32;
 
-  const SKIES = [
-    { top: [62, 112, 138], mid: [226, 160, 106], hor: [248, 205, 146], sandA: [201, 165, 112], sandB: [190, 153, 101], roadA: [92, 91, 98], roadB: [87, 86, 93], sil: [142, 108, 98], sea: [110, 142, 146], night: 0 },
-    { top: [30, 48, 84], mid: [150, 82, 92], hor: [222, 138, 104], sandA: [134, 108, 88], sandB: [125, 100, 81], roadA: [60, 61, 74], roadB: [56, 57, 69], sil: [66, 54, 74], sea: [84, 82, 104], night: 0.55 },
-    { top: [6, 11, 26], mid: [15, 30, 56], hor: [36, 60, 88], sandA: [44, 45, 54], sandB: [39, 40, 49], roadA: [34, 36, 46], roadB: [31, 33, 42], sil: [12, 20, 38], sea: [20, 38, 60], night: 1 },
-  ];
+  // Three moments per track, one for each lap
+  const SKIES = {
+    coast: [
+      { top: [62, 112, 138], mid: [226, 160, 106], hor: [248, 205, 146], sandA: [201, 165, 112], sandB: [190, 153, 101], roadA: [92, 91, 98], roadB: [87, 86, 93], sil: [142, 108, 98], sea: [110, 142, 146], night: 0 },
+      { top: [30, 48, 84], mid: [150, 82, 92], hor: [222, 138, 104], sandA: [134, 108, 88], sandB: [125, 100, 81], roadA: [60, 61, 74], roadB: [56, 57, 69], sil: [66, 54, 74], sea: [84, 82, 104], night: 0.55 },
+      { top: [6, 11, 26], mid: [15, 30, 56], hor: [36, 60, 88], sandA: [44, 45, 54], sandB: [39, 40, 49], roadA: [34, 36, 46], roadB: [31, 33, 42], sil: [12, 20, 38], sea: [20, 38, 60], night: 1 },
+    ],
+    mountain: [
+      { top: [44, 108, 176], mid: [128, 184, 220], hor: [214, 233, 242], sandA: [240, 245, 249], sandB: [228, 236, 243], roadA: [104, 110, 120], roadB: [98, 104, 114], sil: [120, 148, 176], sea: [190, 210, 222], night: 0 },
+      { top: [58, 74, 136], mid: [206, 138, 160], hor: [252, 204, 176], sandA: [226, 206, 214], sandB: [214, 194, 206], roadA: [88, 86, 102], roadB: [82, 80, 96], sil: [128, 104, 146], sea: [196, 168, 180], night: 0.3 },
+      { top: [10, 18, 46], mid: [32, 48, 92], hor: [82, 98, 140], sandA: [96, 110, 146], sandB: [86, 100, 136], roadA: [46, 50, 68], roadB: [42, 46, 64], sil: [34, 46, 82], sea: [70, 84, 122], night: 0.85 },
+    ],
+    oldcity: [
+      { top: [84, 136, 160], mid: [236, 190, 120], hor: [250, 222, 160], sandA: [196, 172, 134], sandB: [186, 162, 124], roadA: [126, 114, 102], roadB: [118, 106, 95], sil: [170, 134, 104], sea: [196, 166, 128], night: 0 },
+      { top: [38, 42, 88], mid: [168, 90, 82], hor: [236, 152, 92], sandA: [134, 108, 90], sandB: [125, 100, 83], roadA: [82, 74, 78], roadB: [76, 68, 72], sil: [82, 58, 70], sea: [120, 86, 80], night: 0.6 },
+      { top: [8, 10, 28], mid: [30, 28, 58], hor: [74, 56, 74], sandA: [56, 50, 58], sandB: [50, 45, 53], roadA: [48, 45, 54], roadB: [43, 41, 49], sil: [24, 22, 42], sea: [46, 40, 58], night: 1 },
+    ],
+  };
+  const KERBS = { coast: [[200, 28, 46], [240, 234, 220]], mountain: [[240, 122, 36], [246, 246, 242]], oldcity: [[150, 126, 98], [206, 186, 152]] };
   const rgb = (a, al) => (al == null ? `rgb(${a[0] | 0},${a[1] | 0},${a[2] | 0})` : `rgba(${a[0] | 0},${a[1] | 0},${a[2] | 0},${al})`);
   const mix = (a, b, t) => a.map((v, i) => lerp(v, b[i], t));
 
-  function skyAt(t) { // t: 0..2
-    const i = Math.min(1, Math.floor(t)), f = t - i, a = SKIES[i], b = SKIES[i + 1], o = {};
+  /* t: 0..2, one step per lap */
+  function skyAt(track, weather, t) {
+    const set = SKIES[track], i = Math.min(1, Math.floor(t)), f = t - i, a = set[i], b = set[i + 1], o = {};
     for (const k in a) o[k] = Array.isArray(a[k]) ? mix(a[k], b[k], f) : lerp(a[k], b[k], f);
+    if (weather !== 'clear') {
+      // Overcast: colours move towards grey, brighter by day than at night
+      const l = 1 - o.night * 0.78, grey = weather === 'rain' ? [104 * l, 116 * l, 128 * l] : [186 * l, 192 * l, 196 * l], k = weather === 'rain' ? 0.68 : 0.8;
+      for (const c of ['top', 'mid', 'hor', 'sea']) o[c] = mix(o[c], grey, k);
+      for (const c of ['sil', 'sandA', 'sandB']) o[c] = mix(o[c], grey, k * 0.45);
+      if (weather === 'rain') for (const c of ['roadA', 'roadB']) o[c] = mix(o[c].map(v => v * 0.72), o.hor, 0.16);
+      o.night = Math.max(o.night, weather === 'rain' ? 0.35 : 0.15);
+      o.overcast = true;
+    }
     return o;
   }
 
   /* The skyline is prepared as two masks: buildings and lit windows */
   const PANO_W = 2400, PANO_H = 300;
-  let pano = null;
-  function makePano() {
+  const panos = {};
+  function makePano(track) {
     const mk = () => { const c = document.createElement('canvas'); c.width = PANO_W; c.height = PANO_H; return c; };
     const sil = mk(), lit = mk(), c = sil.getContext('2d'), l = lit.getContext('2d');
     const r = root.Race.rng(77);
     c.fillStyle = '#fff';
+    if (track === 'mountain') paintPeaks(c, l, r);
+    else if (track === 'oldcity') paintOldTown(c, l, r);
+    else paintBay(c, l, r);
+    return { sil, lit, tint: mk(), key: '' };
+  }
+
+  function paintBay(c, l, r) {
     // hills
     c.globalAlpha = 0.45; c.beginPath(); c.moveTo(0, PANO_H);
     for (let x = 0; x <= PANO_W; x += 8) { const a = x / PANO_W * Math.PI * 2; c.lineTo(x, PANO_H - 46 - 26 * Math.sin(a * 2) - 14 * Math.sin(a * 5 + 1)); }
@@ -63,7 +94,33 @@
       c.stroke(); c.fillRect(x - 28, PANO_H - 18, 56, 8); c.fillRect(x - 22, PANO_H - 12, 4, 12); c.fillRect(x + 18, PANO_H - 12, 4, 12);
       l.fillStyle = '#ffd08a'; l.fillRect(x - 2, PANO_H - 82, 5, 5); l.fillRect(x - 20, PANO_H - 16, 4, 3); l.fillRect(x + 16, PANO_H - 16, 4, 3);
     }
-    pano = { sil, lit, tint: mk(), key: '' };
+  }
+
+  /* Mountain ridges; lighter layers stand further back */
+  function paintPeaks(c, l, r) {
+    for (const [alpha, base, amp, step] of [[0.4, 150, 120, 150], [0.7, 90, 100, 110], [1, 30, 60, 80]]) {
+      c.globalAlpha = alpha; c.beginPath(); c.moveTo(0, PANO_H);
+      const n = Math.round(PANO_W / step), h = Array.from({ length: n }, (_, k) => base + (k % 2 ? amp * (0.45 + r() * 0.55) : amp * r() * 0.3));
+      for (let k = 0; k <= n; k++) { const y = h[k % n]; c.lineTo(k * PANO_W / n, PANO_H - y); if (k < n) c.lineTo((k + 0.5) * PANO_W / n, PANO_H - (y + h[(k + 1) % n]) / 2 - r() * 14); }
+      c.lineTo(PANO_W, PANO_H); c.fill();
+    }
+    c.globalAlpha = 1;
+    l.fillStyle = '#ffd08a'; for (let k = 0; k < 40; k++) l.fillRect(500 + r() * 700, PANO_H - 4 - r() * 18, 3, 3);
+  }
+
+  /* Domes, minarets and flat roofs with the modern towers behind */
+  function paintOldTown(c, l, r) {
+    c.globalAlpha = 0.45; for (const [x, h] of [[1500, 210], [1566, 180], [1626, 196]]) { c.beginPath(); c.moveTo(x - 24, PANO_H); c.quadraticCurveTo(x - 40, PANO_H - h * 0.5, x + 8, PANO_H - h); c.quadraticCurveTo(x + 44, PANO_H - h * 0.45, x + 24, PANO_H); c.fill(); }
+    c.globalAlpha = 1;
+    for (let x = 0; x < PANO_W;) {
+      const w = 30 + r() * 46, h = 24 + r() * 44, kind = r();
+      c.fillRect(x, PANO_H - h, w, h);
+      if (kind < 0.22) { c.beginPath(); c.ellipse(x + w / 2, PANO_H - h, w * 0.4, w * 0.42, 0, Math.PI, 0); c.fill(); c.fillRect(x + w / 2 - 1, PANO_H - h - w * 0.42 - 12, 2, 12); }
+      else if (kind < 0.34) { c.fillRect(x + w / 2 - 6, PANO_H - h - 86, 12, 86); c.fillRect(x + w / 2 - 10, PANO_H - h - 66, 20, 6); c.beginPath(); c.moveTo(x + w / 2 - 7, PANO_H - h - 86); c.lineTo(x + w / 2, PANO_H - h - 112); c.lineTo(x + w / 2 + 7, PANO_H - h - 86); c.fill(); }
+      for (let k = 0; k < 4; k++) if (r() < 0.5) { l.fillStyle = '#ffcf87'; l.fillRect(x + 5 + r() * (w - 12), PANO_H - 8 - r() * (h - 12), 4, 6); }
+      x += w + (r() < 0.2 ? 6 : 0);
+    }
+    c.fillRect(700, PANO_H - 170, 62, 170); c.fillRect(696, PANO_H - 176, 70, 8); c.fillRect(760, PANO_H - 150, 14, 150);
   }
 
   function create(canvas) {
@@ -71,7 +128,8 @@
     let W = 0, H = 0, FX = 0, FY = 0;
     let bgX = 0, sparks = [], shake = 0, stars = null;
     const pts = Array.from({ length: DRAW + 1 }, () => ({ x: 0, y: 0, w: 0, s: 0, clip: 0 }));
-    makePano();
+    const drops = Array.from({ length: 170 }, () => ({ x: Math.random(), y: Math.random(), z: 0.4 + Math.random() * 0.6 }));
+    let pano = null, road = ROAD;
 
     function resize() {
       const cw = canvas.clientWidth || innerWidth, ch = canvas.clientHeight || innerHeight;
@@ -81,19 +139,19 @@
       const r = root.Race.rng(5); stars = Array.from({ length: 130 }, () => [r() * W, r() * H * 0.42, r() * 1.4 + 0.5, r()]);
     }
 
-    function background(sky, camY, slope) {
+    function background(sky, slope) {
       const hy = Math.round(H * 0.5 + clamp(slope, -0.1, 0.1) * H);
       const g = ctx.createLinearGradient(0, 0, 0, hy);
       g.addColorStop(0, rgb(sky.top)); g.addColorStop(0.68, rgb(sky.mid)); g.addColorStop(1, rgb(sky.hor));
       ctx.fillStyle = g; ctx.fillRect(0, 0, W, hy + 1);
       const n = sky.night;
-      if (n > 0.4) { ctx.fillStyle = '#fff'; for (const [x, y, s, a] of stars) { ctx.globalAlpha = (n - 0.4) * 1.4 * (0.3 + a * 0.6); ctx.fillRect(x, y, s, s); } ctx.globalAlpha = 1; }
+      if (n > 0.4 && !sky.overcast) { ctx.fillStyle = '#fff'; for (const [x, y, s, a] of stars) { ctx.globalAlpha = (n - 0.4) * 1.4 * (0.3 + a * 0.6); ctx.fillRect(x, y, s, s); } ctx.globalAlpha = 1; }
 
       const scale = H / 900 * 1.15, pw = PANO_W * scale, ph = PANO_H * scale;
       const off = mod(bgX * pw, pw);
       // the sun moves with the panorama
       const sx = mod(1900 * scale - off + pw * 0.25, pw) - pw * 0.25;
-      if (n < 0.75) {
+      if (n < 0.75 && !sky.overcast) {
         const sy = hy - H * 0.09 + n * H * 0.2, R = H * 0.055;
         S.glow(ctx, sx, sy, H * 0.42, '255,226,160', 0.6 * (1 - n));
         ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, hy); ctx.clip();
@@ -113,6 +171,7 @@
         ctx.drawImage(pano.tint, x, hy - ph, pw + 1, ph);
         if (n > 0.25) { ctx.globalAlpha = (n - 0.25) / 0.75; ctx.drawImage(pano.lit, x, hy - ph, pw + 1, ph); ctx.globalAlpha = 1; }
       }
+      if (sky.overcast) { const v = ctx.createLinearGradient(0, hy - ph, 0, hy); v.addColorStop(0, rgb(sky.hor, 0)); v.addColorStop(1, rgb(sky.hor, 0.8)); ctx.fillStyle = v; ctx.fillRect(0, hy - ph, W, ph); }
       ctx.fillStyle = rgb(mix(sky.hor, sky.sandA, 0.45)); ctx.fillRect(0, hy, W, H - hy);
     }
 
@@ -125,7 +184,10 @@
       const { track, player: p, L } = race, segs = track.segs, N = segs.length;
       const pz = mod(p.z, L);
       const t = demo != null ? demo : clamp(p.z / (L * LAPS), 0, 1) * 2;
-      const sky = skyAt(clamp(t, 0, 2)), n = sky.night;
+      const sky = skyAt(track.id, race.weather, clamp(t, 0, 2)), n = sky.night;
+      road = ROAD * track.width;
+      const kerb = KERBS[track.id];
+      const fogAt = i => race.weather === 'fog' ? clamp((i / DRAW - 0.03) / 0.3, 0, 1) ** 0.8 : race.weather === 'rain' ? clamp((i / DRAW - 0.12) / 0.7, 0, 1) : clamp((i / DRAW - 0.35) / 0.65, 0, 1) ** 1.6;
       const pseg = race.segAt(p.z), pf = (pz % SEG) / SEG;
       const groundY = lerp(pseg.y1, pseg.y2, pf);
       const camY = groundY + CAM_H, camZ = pz - PLAYER_Z;
@@ -138,15 +200,16 @@
       const amp = shake * shake * H * 0.02 + (offroad ? H * 0.003 : 0) + (p.boosting ? H * 0.0012 : 0);
       if (amp) ctx.translate(Math.round((Math.random() - 0.5) * amp), Math.round((Math.random() - 0.5) * amp));
       const slope = (segs[(pseg.i + 24) % N].y1 - groundY) / (24 * SEG);
-      background(sky, camY, slope * 0.55);
+      pano = panos[track.id] || (panos[track.id] = makePano(track.id));
+      background(sky, slope * 0.55);
 
       const baseI = Math.floor(camZ / SEG), basePct = mod(camZ, SEG) / SEG;
-      const camX = p.x * ROAD * 0.92;
+      const camX = p.x * road * 0.92;
       const fogC = mix(sky.hor, sky.sandA, 0.45);
       let x = 0, dx = -(segs[mod(baseI, N)].curve * basePct), maxY = H + 2;
       const cam = (o, wy, i, xo) => {
         const z = i * SEG - basePct * SEG; const s = DEPTH / Math.max(1, z);
-        o.s = s; o.x = W / 2 + s * (xo - camX) * FX; o.y = Math.round(FY - s * (wy - camY) * FY); o.w = s * ROAD * FX;
+        o.s = s; o.x = W / 2 + s * (xo - camX) * FX; o.y = Math.round(FY - s * (wy - camY) * FY); o.w = s * road * FX;
       };
       // Road: near to far
       cam(pts[0], segs[mod(baseI, N)].y1, 0.6, 0);
@@ -160,7 +223,7 @@
         const y1 = Math.min(a.y, H + 400);
         ctx.fillStyle = rgb(band ? sky.sandA : sky.sandB); ctx.fillRect(-20, b.y, W + 40, Math.min(y1, maxY) - b.y);
         const dim = 1 - n * 0.55;
-        quad(a.x, y1, a.w * 1.1, b.x, b.y, b.w * 1.1, band ? rgb([200 * dim, 28 * dim, 46 * dim]) : rgb([240 * dim, 234 * dim, 220 * dim]));
+        quad(a.x, y1, a.w * 1.1, b.x, b.y, b.w * 1.1, rgb(kerb[band ? 0 : 1].map(v => v * dim)));
         quad(a.x, y1, a.w, b.x, b.y, b.w, rgb(band ? sky.roadA : sky.roadB));
         const line = rgb([236, 230, 214], 0.85 - n * 0.3);
         if (sg.i < 4) { // start line
@@ -172,7 +235,7 @@
           for (const e of [-0.95, 0.95]) quad(a.x + a.w * e, y1, a.w * 0.012, b.x + b.w * e, b.y, b.w * 0.012, line);
           if (band) for (const e of [-0.33, 0.33]) quad(a.x + a.w * e, y1, a.w * 0.011, b.x + b.w * e, b.y, b.w * 0.011, line);
         }
-        const fog = clamp((i / DRAW - 0.35) / 0.65, 0, 1) ** 1.6;
+        const fog = fogAt(i);
         if (fog > 0.01) { ctx.fillStyle = rgb(fogC, fog); ctx.fillRect(-20, b.y, W + 40, Math.min(y1, maxY) - b.y); }
         maxY = b.y;
       }
@@ -198,8 +261,11 @@
       // Objects: far to near
       for (let i = DRAW - 2; i > 1; i--) {
         const sg = segs[mod(baseI + i, N)], a = pts[i], b = pts[i + 1];
-        const alpha = clamp((DRAW - i) / 40, 0, 1);
+        const alpha = Math.min(clamp((DRAW - i) / 40, 0, 1), race.weather === 'clear' ? 1 : 1 - fogAt(i) * 0.96);
+        if (alpha < 0.03) continue;
+        if (track.wall) stoneWall(a, b, sg, sky, alpha);
         for (const o of sg.props) {
+          if (o.type === 'arch') { archway(a, sky); continue; }
           const sp = S.prop(o.type, n);
           const w = a.s * sp.world * FX, h = w * sp.ratio;
           let px = a.x + a.w * o.x;
@@ -221,15 +287,17 @@
             const w = s * ROAD * 0.33 * FX, h = w * 0.65;
             if (w < 2 || cx + w < 0 || cx - w > W) continue;
             const lean = clamp((c.lean || 0) + (p.x - c.x) * -0.25 * clamp(w / 160, 0, 1) - 0 + sg.curve * 0.05, -1, 1);
-            const img = S.car(c.kind === 'traffic' ? c.body : 'sport', c.color, lean, n);
+            const img = S.car(c.body, c.color, lean, n);
             clipped(img, cx - w / 2, cy - h * 0.95, w, h, a.clip, alpha);
             if (n > 0.3 && cy < a.clip + 2) tail(cx, cy - h * 0.38, w, (n - 0.3) * 0.8);
+            if (c.say && c.say.until > performance.now() && w > 26) bubble(c.say.text, cx, cy - h * 1.25, clamp(w * 0.32, 22, 70));
             if (c.kind !== 'traffic' && w > W * 0.045 && w < W * 0.3) label(c.name, cx, cy - h * 1.05, w, c.kind === 'remote');
           }
         }
         if (i === playerSeg) drawPlayer(p, n, dt, pct, sg, race);
       }
 
+      if (race.weather === 'rain') precipitation(track.id === 'mountain', pct, dt, n);
       if (p.boosting) speedLines(pct);
       ctx.restore();
     }
@@ -246,6 +314,9 @@
       S.glow(ctx, x - w * 0.27, y, w * 0.26, '255,40,30', a); S.glow(ctx, x + w * 0.27, y, w * 0.26, '255,40,30', a);
       ctx.globalCompositeOperation = 'source-over';
     }
+    function bubble(text, x, y, s) {
+      ctx.font = `${s}px "Barlow Condensed", sans-serif`; ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.fillText(text, x, y);
+    }
     function label(name, x, y, w, human) {
       const fs = clamp(w * 0.16, 11, 24);
       ctx.font = `600 ${fs}px "Barlow Condensed", sans-serif`; ctx.textAlign = 'center';
@@ -253,6 +324,49 @@
       ctx.fillStyle = human ? '#f4efe4' : 'rgba(16,18,26,.72)'; ctx.fillRect(x - tw / 2, y - fs * 1.15, tw, fs * 1.3);
       ctx.fillStyle = human ? '#14161f' : '#f4efe4'; ctx.fillText(name, x, y - fs * 0.15);
     }
+    /* Low wall along both sides of the old town streets */
+    function stoneWall(a, b, sg, sky, alpha) {
+      if (b.y >= a.y && a.y > a.clip) return;
+      const dim = 1 - sky.night * 0.62, base = sg.i % 6 < 3 ? [186, 158, 120] : [176, 148, 111];
+      ctx.globalAlpha = alpha;
+      for (const side of [-1.3, 1.3]) {
+        const ax = a.x + a.w * side, bx = b.x + b.w * side, ah = a.s * 330 * FY, bh = b.s * 330 * FY;
+        const ay = Math.min(a.y, a.clip), by = Math.min(b.y, a.clip);
+        if (a.y - ah > a.clip || (ax < -50 && bx < -50) || (ax > W + 50 && bx > W + 50)) continue;
+        S.poly(ctx, [[ax, ay], [bx, by], [bx, b.y - bh], [ax, a.y - ah]], rgb(base.map(v => v * dim)));
+        S.poly(ctx, [[ax, a.y - ah], [bx, b.y - bh], [bx, b.y - bh * 0.88], [ax, a.y - ah * 0.88]], rgb(base.map(v => Math.min(255, v * dim * 1.2))));
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    /* Stone gate across the street */
+    function archway(a, sky) {
+      const w = a.w * 1.62, h = a.s * 2100 * FX, inW = a.w * 1.24, inH = h * 0.78;
+      if (w < 6 || a.y - h > a.clip) return;
+      const dim = 1 - sky.night * 0.62, y = a.y;
+      ctx.save(); ctx.beginPath(); ctx.rect(-50, -H * 3, W + 100, a.clip + H * 3); ctx.clip();
+      ctx.beginPath(); ctx.rect(a.x - w, y - h, w * 2, h);
+      ctx.moveTo(a.x - inW, y); ctx.lineTo(a.x - inW, y - inH * 0.5); ctx.quadraticCurveTo(a.x - inW, y - inH * 0.86, a.x, y - inH); ctx.quadraticCurveTo(a.x + inW, y - inH * 0.86, a.x + inW, y - inH * 0.5); ctx.lineTo(a.x + inW, y); ctx.closePath();
+      ctx.fillStyle = rgb([190 * dim, 162 * dim, 124 * dim]); ctx.fill('evenodd');
+      ctx.fillStyle = rgb([206 * dim, 178 * dim, 138 * dim]);
+      const m = w / 9; for (let k = 0; k < 9; k++) ctx.fillRect(a.x - w + k * m * 2, y - h - m * 0.8, m * 1.2, m * 0.82);
+      ctx.restore();
+    }
+
+    /* Rain streaks, or snowflakes on the mountain track */
+    function precipitation(snow, pct, dt, n) {
+      ctx.fillStyle = ctx.strokeStyle = snow ? `rgba(255,255,255,${0.9 - n * 0.3})` : 'rgba(222,234,244,.6)';
+      ctx.lineWidth = Math.max(1, W / 850); ctx.beginPath();
+      for (const d of drops) {
+        const out = (d.x - 0.5) * pct * (snow ? 1.4 : 0.8);
+        d.x += out * dt * d.z; d.y += (snow ? 0.22 + pct * 0.5 : 2.1 + pct * 0.6) * d.z * dt;
+        if (d.y > 1 || d.x < 0 || d.x > 1) { d.y = d.y > 1 ? d.y % 1 : Math.random(); d.x = Math.random(); }
+        const x = d.x * W, y = d.y * H;
+        if (snow) { const s = d.z * H * 0.006; ctx.moveTo(x + s, y); ctx.arc(x, y, s, 0, 7); } else { ctx.moveTo(x, y); ctx.lineTo(x + out * W * 0.04, y + H * 0.045 * d.z); }
+      }
+      if (snow) ctx.fill(); else ctx.stroke();
+    }
+
     function gantry(a, race) {
       const w = a.w * 1.22, h = a.s * 1500 * FX, th = h * 0.24, post = w * 0.035;
       if (w < 3) return;
@@ -274,7 +388,7 @@
       const s = DEPTH / PLAYER_Z, w = s * ROAD * 0.33 * FX, h = w * 0.65;
       const jig = p.speed > 200 ? Math.sin(race.time * 46) * h * 0.006 * (Math.abs(p.x) > 1 ? 4 : 1) : 0;
       const x = W / 2 + s * (p.x * ROAD * 0.08) * FX, y = FY + s * CAM_H * FY + jig;
-      const img = S.car('sport', p.color, p.speed > 300 ? p.steer : 0, n * 0.8);
+      const img = S.car(p.body, p.color, p.speed > 300 ? p.steer : 0, n * 0.8);
       ctx.save(); ctx.translate(x, y); ctx.rotate(p.steer * pct * 0.018);
       ctx.drawImage(img, -w / 2, -h * 0.93, w, h);
       if (p.braking || n > 0.3) tail(0, -h * 0.36, w, p.braking ? 0.95 : (n - 0.3) * 0.6);
@@ -283,13 +397,14 @@
         for (const e of [-0.255, 0.255]) { const f = 0.8 + Math.random() * 0.4; S.glow(ctx, w * e, -h * 0.13, w * 0.15 * f, '90,190,255', 0.95); S.glow(ctx, w * e, -h * 0.13, w * 0.06 * f, '255,255,255', 1); }
       }
       ctx.restore();
+      if (p.say && p.say.until > performance.now()) bubble(p.say.text, x, y - h * 1.05, w * 0.26);
       // dust and sparks
       if (Math.abs(p.x) > 1 && p.speed > 1200) for (let k = 0; k < 2; k++) sparks.push({ x: x + (Math.random() - 0.5) * w, y: y - 4, vx: (Math.random() - 0.5) * w, vy: -h * (0.4 + Math.random()), r: w * (0.05 + Math.random() * 0.07), life: 0.6, dust: true });
       const next = [];
       for (const q of sparks) {
         q.life -= dt; if (q.life <= 0) continue;
         q.x += q.vx * dt; q.y += q.vy * dt; if (!q.dust) q.vy += H * 2.2 * dt; next.push(q);
-        if (q.dust) { ctx.beginPath(); ctx.arc(q.x, q.y, q.r * (1.8 - q.life), 0, 7); ctx.fillStyle = `rgba(190,160,120,${q.life * 0.5 * (1 - n * 0.6)})`; ctx.fill(); }
+        if (q.dust) { ctx.beginPath(); ctx.arc(q.x, q.y, q.r * (1.8 - q.life), 0, 7); ctx.fillStyle = `rgba(${race.track.id === 'mountain' ? '235,242,248' : '190,160,120'},${q.life * 0.5 * (1 - n * 0.6)})`; ctx.fill(); }
         else { ctx.fillStyle = `rgba(255,${180 + Math.random() * 60 | 0},90,${Math.min(1, q.life * 3)})`; ctx.fillRect(q.x, q.y, q.r, q.r); }
       }
       sparks = next;

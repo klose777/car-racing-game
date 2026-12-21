@@ -1,40 +1,47 @@
 (function () {
   'use strict';
-  const R = window.Race, I18n = window.I18n, t = I18n.t, $ = id => document.getElementById(id);
+  const R = window.Race, { choice } = window.UI, I18n = window.I18n, t = I18n.t, $ = id => document.getElementById(id);
   const KEY = 'car-racing-game.best';
+  const SETTINGS_KEY = 'car-racing-game.settings';
   const STEP = 1 / 60;
 
   const view = window.Renderer.create($('view'));
-  const track = R.buildTrack();
   const keys = new Set(), touch = { left: false, right: false, brake: false, nitro: false };
   const coarse = matchMedia('(pointer: coarse)').matches;
-  let mode = 'menu', race = null, difficulty = 'normal', acc = 0, last = 0, steer = 0, msgTimer = 0, shownPos = 0, bumpAt = 0, resultsAt = 0, muted = false;
-  let demo = newDemo();
+  let mode = 'menu', race = null, acc = 0, last = 0, steer = 0, msgTimer = 0, shownPos = 0, bumpAt = 0, resultsAt = 0, muted = false;
 
   const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
   const save = b => { try { localStorage.setItem(KEY, JSON.stringify(b)); } catch { /* storage unavailable: records are not kept */ } };
   let best = load();
+  for (const l of ['easy', 'normal', 'hard']) if (best[l]) { best['coast.' + l] ??= best[l]; delete best[l]; } // records from before there were several tracks
+
+  const settings = { track: 'coast', weather: 'clear', level: 'normal' };
+  try { Object.assign(settings, JSON.parse(localStorage.getItem(SETTINGS_KEY))); } catch { /* defaults */ }
+  const saveSettings = () => { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch { /* this visit only */ } };
+  const pickWeather = w => (w === 'random' ? R.WEATHER[Math.floor(Math.random() * R.WEATHER.length)] : w);
+  let demo = newDemo();
 
   function newDemo() { // calm drive behind the menu
-    const d = R.createRace({ track, seed: 3 });
+    const d = R.createRace({ track: window.Tracks.build(settings.track), weather: settings.weather === 'random' ? 'clear' : settings.weather, seed: 3, car: window.Garage.car() });
     d.state = 'finished'; d.player.finish = 1; d.player.lapTimes = [1, 1, 1]; d.player.z = 30 * R.SEG;
     return d;
   }
 
   function show(screen) {
-    for (const id of ['menu', 'online', 'lobby', 'pause', 'results']) $(id).hidden = id !== screen;
+    for (const id of ['menu', 'garage', 'records', 'online', 'lobby', 'pause', 'results']) $(id).hidden = id !== screen;
     $('hud').hidden = mode === 'menu' || mode === 'results';
-    $('pauseNote').hidden = !online(); $('restart').hidden = online();
+    $('pauseNote').hidden = !online(); $('restart').hidden = online(); $('reactions').hidden = !online();
     $('touch').hidden = !(coarse && mode === 'race');
     const btn = screen && $(screen).querySelector('[data-focus]');
     if (btn) btn.focus({ preventScroll: true });
   }
   function menu() { mode = 'menu'; race = null; demo = newDemo(); window.Sound.quiet(); paintBest(); show('menu'); }
   const online = () => !!(race && race.net);
-  function startRace() { begin(R.createRace({ track, difficulty })); }
+  function startRace() { begin(R.createRace({ track: window.Tracks.build(settings.track), weather: pickWeather(settings.weather), difficulty: settings.level, car: window.Garage.car() })); }
   function begin(newRace) {
     window.Sound.start(); window.Sound.play('beep');
     race = newRace;
+    window.Sprites.trim(); $('feed').replaceChildren();
     mode = 'race'; acc = 0; steer = 0; shownPos = 0; keys.clear();
     $('message').textContent = ''; $('lapList').innerHTML = '';
     show(null); document.activeElement && document.activeElement.blur();
@@ -44,8 +51,9 @@
 
   function finish() {
     if (online()) window.Online.finished(race.player.finish);
-    const mine = race, level = race.level, p = race.player, b = best[level] || {};
+    const mine = race, level = `${race.track.id}.${race.level}`, p = race.player, b = best[level] || {};
     const lap = Math.min(...p.lapTimes), newRace = !b.race || p.finish < b.race, newLap = !b.lap || lap < b.lap;
+    const won = window.Garage.earn(race.position(), race.level);
     best[level] = { race: newRace ? p.finish : b.race, lap: newLap ? lap : b.lap }; save(best);
     setTimeout(() => {
       if (race !== mine) return;
@@ -53,6 +61,8 @@
       paintResults();
       $('resNote').textContent = [t('bestLap', { time: R.formatTime(lap) }), newRace ? t('newRaceRecord') : newLap ? t('newLapRecord') : t('raceRecord', { time: R.formatTime(b.race) })].join(', ');
       $('again').hidden = online(); $('toMenu2').textContent = t(online() ? 'backToRoom' : 'menu');
+      $('resCoins').textContent = won ? t('earned', { n: won }) : '';
+      window.Records.offer(mine.track.id, mine.player.finish, mine.player.body);
       window.Sound.quiet(); show('results');
     }, 2600);
   }
@@ -84,9 +94,9 @@
 
   function handle(events, now) {
     for (const e of events) {
-      if (e === 'bump') { if (now - bumpAt < 260) continue; bumpAt = now; }
+      if (e === 'bump' || e === 'scrape') { if (now - bumpAt < 260) continue; bumpAt = now; }
       window.Sound.play(e);
-      if (e === 'crash' || e === 'bump') view.hit(e === 'crash');
+      if (e === 'crash' || e === 'bump' || e === 'scrape') view.hit(e === 'crash');
       if (e === 'beep') say(String(Math.ceil(race.countdown)), 0.95);
       if (e === 'go') say(t('go'), 1);
       if (e === 'lap') {
@@ -154,7 +164,7 @@
   }
 
   function paintBest() {
-    const b = best[difficulty];
+    const b = best[`${settings.track}.${settings.level}`];
     $('best').textContent = b ? t('best', { race: R.formatTime(b.race), lap: R.formatTime(b.lap) }) : t('noBest');
   }
   function paintMute() { $('mute').textContent = t(muted ? 'soundOff' : 'soundOn'); $('mute').setAttribute('aria-pressed', String(muted)); }
@@ -173,6 +183,8 @@
     if (/^(Arrow|Space)/.test(e.code) && mode === 'race') e.preventDefault();
     if (e.repeat) return;
     if (e.code === 'KeyM') return mute();
+    if (mode === 'race' && e.code === 'KeyH') return online() ? window.Online.react(0) : window.Sound.horn(1);
+    if (mode === 'race' && online() && /^Digit[1-5]$/.test(e.code)) return window.Online.react(+e.code[5]);
     if (e.code === 'KeyP' || e.code === 'Escape') return mode === 'race' ? pause() : mode === 'pause' ? resume() : undefined;
     if (mode === 'race') keys.add(e.code);
   });
@@ -186,7 +198,12 @@
     for (const t of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(t, set(false));
     b.addEventListener('contextmenu', e => e.preventDefault());
   }
-  for (const r of document.querySelectorAll('input[name=level]')) r.addEventListener('change', () => { difficulty = r.value; paintBest(); });
+  const change = key => v => { settings[key] = v; saveSettings(); paintBest(); demo = newDemo(); };
+  choice('trackChoice', 'track', window.Tracks.IDS, settings.track, change('track'));
+  choice('weatherChoice', 'weather', [...R.WEATHER, 'random'], settings.weather, change('weather'));
+  choice('levelChoice', 'difficulty', ['easy', 'normal', 'hard'], settings.level, change('level'));
+  window.Garage.init({ show, changed: () => { demo = newDemo(); } });
+  window.Records.init({ show, track: () => settings.track });
   $('start').onclick = startRace; $('again').onclick = startRace; $('restart').onclick = startRace;
   $('resume').onclick = resume; $('toMenu').onclick = exit; $('toMenu2').onclick = exit; $('mute').onclick = mute; $('pauseBtn').onclick = pause;
 
@@ -195,7 +212,7 @@
   buildLanguagePicker();
   window.Online.init({
     show, menu, say,
-    begin: options => begin(R.createRace({ track, ...options })),
+    begin: ({ track, ...options }) => begin(R.createRace({ ...options, track: window.Tracks.build(track), car: { body: window.Garage.car().body, stats: window.Cars.stats(window.Garage.car().body) } })),
     race: () => (online() ? race : null),
   });
 

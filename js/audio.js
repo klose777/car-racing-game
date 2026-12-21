@@ -46,12 +46,13 @@
     g.gain.setValueAtTime(hard ? 0.6 : 0.25, t); g.gain.exponentialRampToValueAtTime(0.001, t + d);
     s.connect(f); f.connect(g); g.connect(master); s.start();
   }
+  function horn(volume) { for (const f of [392, 494]) tone(f, 0.45, 'sawtooth', 0.14 * volume); }
   const play = {
     beep: () => tone(440, 0.25), go: () => tone(880, 0.6),
     lap: () => { tone(660, 0.14); tone(880, 0.24, 'square', 0.16, 0.14); },
     finish: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.35, 'triangle', 0.3, i * 0.14)),
-    crash: () => crash(true), bump: () => crash(false),
+    crash: () => crash(true), bump: () => crash(false), scrape: () => crash(false),
   };
   function toggle() { muted = !muted; if (master) master.gain.value = muted ? 0 : 0.5; return muted; }
-  root.Sound = { start, engine, quiet, toggle, play: n => play[n] && play[n]() };
+  root.Sound = { start, engine, quiet, toggle, horn, play: n => play[n] && play[n]() };
 })(window);
