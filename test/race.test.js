@@ -1,0 +1,69 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert');
+const R = require('../js/race.js');
+
+// Sadə bot: yolun ortasında qalır, qabaqdakı maşından yayınır
+function bot(race) {
+  const p = race.player;
+  let want = 0;
+  for (const x of [0, -0.6, 0.6]) {
+    const busy = race.cars.some(c => { const g = R.mod(c.z - p.z, race.L); return g < 4500 && Math.abs(c.x - x) < 0.36; });
+    if (!busy) { want = x; break; }
+  }
+  const curve = race.segAt(p.z + 600).curve;
+  const steer = R.clamp((want - p.x) * 4 + curve * 0.2 * (p.speed / R.MAX_SPEED), -1, 1);
+  return { throttle: true, brake: false, nitro: p.nitro > 0.5, steer };
+}
+function run(difficulty, seed, drive = bot, limit = 600) {
+  const race = R.createRace({ difficulty, seed });
+  let crashes = 0;
+  while (race.state !== 'finished' && race.time < limit) {
+    race.step(1 / 60, drive(race));
+    crashes += race.events.filter(e => e === 'crash').length;
+    assert.ok(Number.isFinite(race.player.z) && Number.isFinite(race.player.x));
+  }
+  return { race, crashes };
+}
+
+test('trek qapalıdır: hündürlük əvvəldə və sonda eynidir', () => {
+  const { segs, length } = R.buildTrack();
+  assert.equal(length, segs.length * R.SEG);
+  assert.ok(Math.abs(segs[0].y1 - segs[segs.length - 1].y2) < 1);
+  for (let i = 1; i < segs.length; i++) assert.ok(Math.abs(segs[i].y1 - segs[i - 1].y2) < 1e-6);
+});
+
+for (const d of ['easy', 'normal', 'hard']) {
+  test(`bot yarışı bitirir (${d})`, () => {
+    const rows = [1, 2, 3, 4].map(seed => {
+      const { race, crashes } = run(d, seed);
+      assert.equal(race.state, 'finished');
+      assert.equal(race.player.lapTimes.length, R.LAPS);
+      const res = race.results();
+      assert.equal(res.length, 8);
+      assert.deepEqual(res.map(r => r.place), [1, 2, 3, 4, 5, 6, 7, 8]);
+      for (let i = 1; i < 8; i++) assert.ok(res[i].time >= res[i - 1].time);
+      return `${R.formatTime(race.player.finish)} yer ${race.position()} qəza ${crashes} birinci ${R.formatTime(res[0].time)} sonuncu ${R.formatTime(res[7].time)}`;
+    });
+    if (process.env.VERBOSE) console.log(d, rows);
+  });
+}
+
+test('qaz verilməsə maşın tərpənmir və sonuncu qalır', () => {
+  const { race } = run('normal', 5, () => ({}), 40);
+  assert.equal(race.player.speed, 0);
+  assert.equal(race.position(), 8);
+});
+
+test('yoldan çıxmaq sürəti azaldır', () => {
+  const race = R.createRace({ seed: 1 });
+  race.state = 'racing'; race.cars.length = 0;
+  Object.assign(race.player, { z: 50 * R.SEG, x: 1.2, speed: R.MAX_SPEED });
+  for (let i = 0; i < 60; i++) race.step(1 / 60, { throttle: true });
+  assert.ok(race.player.speed < R.MAX_SPEED * 0.5);
+});
+
+test('vaxt formatı', () => {
+  assert.equal(R.formatTime(83.456), '1:23.46');
+  assert.equal(R.formatTime(59.999), '1:00.00');
+});
