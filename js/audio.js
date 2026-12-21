@@ -1,4 +1,4 @@
-/* Səs faylı yoxdur: mühərrik, zərbə və siqnallar WebAudio ilə yaradılır. */
+/* No sound files: the engine, impacts and signals are synthesized with WebAudio. */
 (function (root) {
   'use strict';
   let ac = null, master, engA, engB, filt, engGain, wind, muted = false;

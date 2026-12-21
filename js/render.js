@@ -1,4 +1,4 @@
-/* Psevdo-3D yol, səma və Bakı silueti. Hər dövrə günün bir vaxtıdır: günbatan → alaqaranlıq → gecə. */
+/* Pseudo-3D road, sky and Baku skyline. Each lap is a time of day: sunset → dusk → night. */
 (function (root) {
   'use strict';
   const { SEG, MAX_SPEED, LAPS, mod, clamp, lerp } = root.Race;
@@ -21,7 +21,7 @@
     return o;
   }
 
-  /* Siluet iki maska kimi hazırlanır: binalar və işıqlı pəncərələr */
+  /* The skyline is prepared as two masks: buildings and lit windows */
   const PANO_W = 2400, PANO_H = 300;
   let pano = null;
   function makePano() {
@@ -29,11 +29,11 @@
     const sil = mk(), lit = mk(), c = sil.getContext('2d'), l = lit.getContext('2d');
     const r = root.Race.rng(77);
     c.fillStyle = '#fff';
-    // təpələr
+    // hills
     c.globalAlpha = 0.45; c.beginPath(); c.moveTo(0, PANO_H);
     for (let x = 0; x <= PANO_W; x += 8) { const a = x / PANO_W * Math.PI * 2; c.lineTo(x, PANO_H - 46 - 26 * Math.sin(a * 2) - 14 * Math.sin(a * 5 + 1)); }
     c.lineTo(PANO_W, PANO_H); c.fill(); c.globalAlpha = 1;
-    // binalar
+    // buildings
     for (let x = 60; x < 1240;) {
       const w = 22 + r() * 40, h = 26 + r() * 74;
       c.fillRect(x, PANO_H - h, w, h);
@@ -42,7 +42,7 @@
       }
       x += w + r() * 14;
     }
-    // üç alov formalı qüllə
+    // three flame-shaped towers
     const flame = (x, h, w, dir) => {
       const y = PANO_H, path = k => { k.beginPath(); k.moveTo(x - w, y); k.bezierCurveTo(x - w * 1.5, y - h * 0.5, x - w * 0.5 * dir, y - h * 0.72, x + w * 0.5 * dir, y - h); k.bezierCurveTo(x + w * (dir > 0 ? 1.2 : 0.4), y - h * 0.62, x + w * 1.5, y - h * 0.4, x + w, y); k.closePath(); };
       path(c); c.fill();
@@ -52,10 +52,10 @@
       l.restore();
     };
     flame(560, 208, 25, 1); flame(634, 178, 24, -1); flame(700, 190, 23, 1);
-    // televiziya qülləsi
+    // TV tower
     c.fillRect(936, PANO_H - 236, 5, 236); c.fillRect(929, PANO_H - 158, 19, 14); c.fillRect(932, PANO_H - 120, 13, 120);
     l.fillStyle = '#ff5a4a'; l.fillRect(935, PANO_H - 238, 7, 6); l.fillRect(931, PANO_H - 152, 15, 3);
-    // dənizdə buruqlar
+    // offshore rigs
     for (const x of [1560, 1720, 2080]) {
       c.strokeStyle = '#fff'; c.lineWidth = 3; c.beginPath();
       c.moveTo(x - 16, PANO_H - 14); c.lineTo(x, PANO_H - 78); c.lineTo(x + 16, PANO_H - 14);
@@ -91,7 +91,7 @@
 
       const scale = H / 900 * 1.15, pw = PANO_W * scale, ph = PANO_H * scale;
       const off = mod(bgX * pw, pw);
-      // günəş panorama ilə birlikdə hərəkət edir
+      // the sun moves with the panorama
       const sx = mod(1900 * scale - off + pw * 0.25, pw) - pw * 0.25;
       if (n < 0.75) {
         const sy = hy - H * 0.09 + n * H * 0.2, R = H * 0.055;
@@ -99,7 +99,7 @@
         ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, hy); ctx.clip();
         ctx.beginPath(); ctx.arc(sx, sy, R, 0, 7); ctx.fillStyle = n < 0.3 ? '#fff1cf' : '#ffb877'; ctx.fill(); ctx.restore();
       }
-      // dəniz zolağı
+      // strip of sea
       ctx.fillStyle = rgb(sky.sea); ctx.fillRect(0, hy - 12 * scale, W, 13 * scale);
 
       const key = sky.sil.map(v => v | 0).join();
@@ -148,7 +148,7 @@
         const z = i * SEG - basePct * SEG; const s = DEPTH / Math.max(1, z);
         o.s = s; o.x = W / 2 + s * (xo - camX) * FX; o.y = Math.round(FY - s * (wy - camY) * FY); o.w = s * ROAD * FX;
       };
-      // Yol: yaxından uzağa
+      // Road: near to far
       cam(pts[0], segs[mod(baseI, N)].y1, 0.6, 0);
       for (let i = 0; i < DRAW; i++) {
         const sg = segs[mod(baseI + i, N)], a = pts[i], b = pts[i + 1];
@@ -163,7 +163,7 @@
         quad(a.x, y1, a.w * 1.1, b.x, b.y, b.w * 1.1, band ? rgb([200 * dim, 28 * dim, 46 * dim]) : rgb([240 * dim, 234 * dim, 220 * dim]));
         quad(a.x, y1, a.w, b.x, b.y, b.w, rgb(band ? sky.roadA : sky.roadB));
         const line = rgb([236, 230, 214], 0.85 - n * 0.3);
-        if (sg.i < 4) { // start xətti
+        if (sg.i < 4) { // start line
           for (let k = 0; k < 16; k++) {
             const l = -1 + k / 8, f = (k + sg.i) % 2 ? '#f4efe4' : '#1b1b20';
             S.poly(ctx, [[a.x + a.w * l, y1], [a.x + a.w * (l + 0.125), y1], [b.x + b.w * (l + 0.125), b.y], [b.x + b.w * l, b.y]], f);
@@ -177,14 +177,14 @@
         maxY = b.y;
       }
 
-      // Gecə faraları
+      // Headlights at night
       if (n > 0.3) {
         ctx.save(); ctx.globalCompositeOperation = 'lighter';
         ctx.translate(W / 2 + p.steer * W * 0.02, H * 0.86); ctx.scale(1, 0.62);
         S.glow(ctx, 0, -H * 0.18, FX * 0.62, '255,232,180', 0.24 * (n - 0.3) / 0.7); ctx.restore();
       }
 
-      // Maşınları seqmentlərə böl
+      // Sort cars into segments
       const buckets = new Map();
       for (const c of race.cars) {
         const rel = mod(c.z - camZ, L);
@@ -195,7 +195,7 @@
       }
       const playerSeg = Math.floor((PLAYER_Z + basePct * SEG) / SEG);
 
-      // Obyektlər: uzaqdan yaxına
+      // Objects: far to near
       for (let i = DRAW - 2; i > 1; i--) {
         const sg = segs[mod(baseI + i, N)], a = pts[i], b = pts[i + 1];
         const alpha = clamp((DRAW - i) / 40, 0, 1);
@@ -265,7 +265,7 @@
       if (q > 1) for (let k = 0; k * q < w * 2; k++) { ctx.fillStyle = k % 2 ? '#f4efe4' : '#1b1b20'; ctx.fillRect(a.x - w + k * q, top + th, Math.min(q, w * 2 - k * q), q); ctx.fillStyle = k % 2 ? '#1b1b20' : '#f4efe4'; ctx.fillRect(a.x - w + k * q, top + th + q, Math.min(q, w * 2 - k * q), q); }
       if (th > 9) {
         ctx.fillStyle = '#f4efe4'; ctx.textAlign = 'center'; ctx.font = `italic 700 ${th * 0.78}px "Barlow Condensed", sans-serif`;
-        ctx.fillText(race.player.lapTimes.length >= LAPS - 1 ? 'FİNİŞ' : 'START', a.x, top + th * 0.78);
+        ctx.fillText(race.player.lapTimes.length >= LAPS - 1 ? root.I18n.t('gantryFinish') : root.I18n.t('gantryStart'), a.x, top + th * 0.78);
       }
       ctx.restore();
     }
@@ -283,7 +283,7 @@
         for (const e of [-0.255, 0.255]) { const f = 0.8 + Math.random() * 0.4; S.glow(ctx, w * e, -h * 0.13, w * 0.15 * f, '90,190,255', 0.95); S.glow(ctx, w * e, -h * 0.13, w * 0.06 * f, '255,255,255', 1); }
       }
       ctx.restore();
-      // toz və qığılcım
+      // dust and sparks
       if (Math.abs(p.x) > 1 && p.speed > 1200) for (let k = 0; k < 2; k++) sparks.push({ x: x + (Math.random() - 0.5) * w, y: y - 4, vx: (Math.random() - 0.5) * w, vy: -h * (0.4 + Math.random()), r: w * (0.05 + Math.random() * 0.07), life: 0.6, dust: true });
       const next = [];
       for (const q of sparks) {

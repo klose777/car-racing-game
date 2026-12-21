@@ -1,50 +1,63 @@
-# Xəzər Həlqəsi
+# Caspian Circuit
 
-Brauzerdə işləyən avtomobil yarışı oyunu. 7 rəqib, 3 dövrə: yarış günbatanda başlayır, gecə bitir. Yol bulvardan, şəhərdən, neft yatağından və təpələrdən keçir.
+A car racing game that runs in the browser. Seven rivals, three laps: the race starts at sunset and ends at night, on a road through a boulevard, a city, an oil field and hills. Available in English and Azerbaijani.
 
-## İşə salmaq
+## Run
 
-`index.html` faylını brauzerdə açmaq kifayətdir. Quraşdırma və kitabxana lazım deyil.
+Open `index.html` in a browser. There is nothing to install and no libraries are used.
 
-Telefonda yoxlamaq üçün lokal server qaldırın və eyni şəbəkədən `http://KOMPUTERIN-IP-SI:8080` ünvanını açın:
+To try it on a phone, start a local server and open `http://YOUR-COMPUTER-IP:8080` from the same network:
 
 ```sh
-npm start   # python3 tələb edir
+npm start   # requires python3
 ```
 
-## İdarə
+## Controls
 
-| Düymə | Nə edir |
+| Key | Action |
 |---|---|
-| ↑ / W | qaz |
-| ↓ / S | əyləc |
-| ← → / A D | döndərmək |
-| Boşluq / Shift | nitro |
-| P / Esc | fasilə |
-| M | səs |
+| ↑ / W | throttle |
+| ↓ / S | brake |
+| ← → / A D | steer |
+| Space / Shift | nitro |
+| P / Esc | pause |
+| M | sound |
 
-Telefonda qaz avtomatikdir, qalan idarə ekrandakı düymələrlədir.
+On a phone the throttle is automatic and the rest is on-screen buttons.
 
-Nitro zamanla dolur. Başqa maşının düz arxasında gedəndə (hava axını) daha tez dolur.
+Nitro refills over time, and faster when you drive right behind another car (slipstream).
 
-## Kod
+## Languages
 
-| Fayl | Məzmun |
+The game starts in the browser's language if it is available, otherwise in English. The choice made in the menu is remembered.
+
+All text lives in `locales/`, one file per language. To add a language:
+
+1. Copy `locales/en.js` to a new file, for example `locales/de.js`.
+2. Change the `en:` key to the language code and translate the values.
+3. Add a `<script>` tag for the file next to the others in `index.html`.
+
+The menu picks it up automatically, and `npm test` checks that no key is missing. The locale files are plain scripts rather than JSON so that the game also works when `index.html` is opened directly from disk.
+
+## Code
+
+| File | Contents |
 |---|---|
-| `js/race.js` | trek, fizika, rəqiblərin davranışı, nəticələr (DOM-dan asılı deyil) |
-| `js/render.js` | psevdo-3D yol, səma, şəhər silueti |
-| `js/sprites.js` | kodla çəkilən maşınlar və yol kənarı obyektlər |
-| `js/audio.js` | WebAudio ilə mühərrik və effekt səsləri |
-| `js/main.js` | ekranlar, idarə, göstəricilər, rekordlar |
+| `js/race.js` | track, physics, rival behaviour, results (no DOM) |
+| `js/render.js` | pseudo-3D road, sky, city skyline |
+| `js/sprites.js` | cars and roadside objects drawn in code |
+| `js/audio.js` | engine and effects made with WebAudio |
+| `js/i18n.js` | language detection and text lookup |
+| `js/main.js` | screens, input, HUD, records |
 
-Treki dəyişmək üçün `js/race.js` içində `buildTrack()`, çətinlik üçün `DIFFICULTY` hissəsinə baxın.
+To change the track, see `buildTrack()` in `js/race.js`; for difficulty, see `DIFFICULTY` in the same file.
 
-## Test
+## Tests
 
 ```sh
 npm test
 ```
 
-Testlərdə sadə bot hər çətinlik səviyyəsində tam yarış sürür.
+A simple bot drives a full race at every difficulty level, and the locale files are checked against each other.
 
-Şrift: Barlow Condensed (SIL Open Font License, `fonts/OFL.txt`).
+Font: Barlow Condensed (SIL Open Font License, `fonts/OFL.txt`).

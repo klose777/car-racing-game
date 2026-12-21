@@ -1,70 +1,79 @@
 <!DOCTYPE html>
-<html lang="az">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-<title>Xəzər Həlqəsi – avtomobil yarışı</title>
+<title>Caspian Circuit – car racing</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' fill='%23c8102e'/><path d='M0 0h4v4H0zM8 0h4v4H8zM4 4h4v4H4zM12 4h4v4h-4z' fill='%23f4efe4'/></svg>">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<canvas id="view" aria-label="Yarış görüntüsü"></canvas>
+<!-- Visible text comes from locales/*.js through the data-i18n attributes. -->
+<canvas id="view" data-i18n-label="raceView"></canvas>
 
 <div id="hud" hidden>
-  <div class="place"><b id="pos">8</b><span>/8 yer</span></div>
+  <div class="place"><b id="pos">8</b><span id="posTotal"></span></div>
   <div class="progress" aria-hidden="true"><div id="dots"></div></div>
   <div class="times">
-    <div><span>Dövrə</span> <b id="lap">1/3</b></div>
-    <div><span>Vaxt</span> <b id="time">0:00.00</b></div>
+    <div><span data-i18n="lap"></span> <b id="lap">1/3</b></div>
+    <div><span data-i18n="time"></span> <b id="time">0:00.00</b></div>
     <ol id="lapList"></ol>
   </div>
-  <button id="pauseBtn" aria-label="Fasilə">II</button>
+  <button id="pauseBtn" data-i18n-label="pause">II</button>
   <div class="dash">
-    <div class="speed"><b id="speed">0</b><span>km/saat</span></div>
-    <div id="nitro"><span id="nitroText">Nitro</span><div class="bar"><div id="nitroFill"></div></div></div>
+    <div class="speed"><b id="speed">0</b><span data-i18n="speedUnit"></span></div>
+    <div id="nitro"><span id="nitroText"></span><div class="bar"><div id="nitroFill"></div></div></div>
   </div>
   <div id="message" role="status"></div>
 </div>
 
 <div id="touch" hidden>
-  <div><button data-k="left" aria-label="Sola">◀</button><button data-k="right" aria-label="Sağa">▶</button></div>
-  <div><button data-k="brake">Əyləc</button><button data-k="nitro" class="n">Nitro</button></div>
+  <div><button data-k="left" data-i18n-label="left">◀</button><button data-k="right" data-i18n-label="right">▶</button></div>
+  <div><button data-k="brake" data-i18n="brake"></button><button data-k="nitro" class="n" data-i18n="nitro"></button></div>
 </div>
 
 <main id="menu" class="screen">
-  <h1>Xəzər<br>Həlqəsi</h1>
-  <p class="lead">Səkkiz maşın, üç dövrə. Günbatanda başlayır, gecə bitir.</p>
+  <div class="settings">
+    <div id="languages" class="choice" role="radiogroup" data-i18n-label="language"></div>
+    <button id="mute" class="quiet" aria-pressed="false"></button>
+  </div>
+  <h1 data-i18n="title"></h1>
+  <p class="lead" data-i18n="lead"></p>
   <fieldset>
-    <legend>Çətinlik</legend>
-    <label><input type="radio" name="level" value="easy"><span>Asan</span></label>
-    <label><input type="radio" name="level" value="normal" checked><span>Orta</span></label>
-    <label><input type="radio" name="level" value="hard"><span>Çətin</span></label>
+    <legend data-i18n="difficulty"></legend>
+    <div class="choice">
+      <label><input type="radio" name="level" value="easy"><span data-i18n="easy"></span></label>
+      <label><input type="radio" name="level" value="normal" checked><span data-i18n="normal"></span></label>
+      <label><input type="radio" name="level" value="hard"><span data-i18n="hard"></span></label>
+    </div>
   </fieldset>
-  <button id="start" class="go" data-focus>Yarışa başla</button>
+  <button id="start" class="go" data-focus data-i18n="startRace"></button>
   <p id="best"></p>
   <dl class="keys">
-    <div><dt>↑ ↓ ← →</dt><dd>sürmək (və ya WASD)</dd></div>
-    <div><dt>Boşluq</dt><dd>nitro</dd></div>
-    <div><dt>P</dt><dd>fasilə</dd></div>
+    <div><dt data-i18n="keySteer"></dt><dd data-i18n="keySteerHelp"></dd></div>
+    <div><dt data-i18n="keyNitro"></dt><dd data-i18n="keyNitroHelp"></dd></div>
+    <div><dt data-i18n="keyPause"></dt><dd data-i18n="keyPauseHelp"></dd></div>
   </dl>
-  <p class="tip">Rəqibin düz arxasında gedin: hava axını nitronu tez doldurur.</p>
-  <button id="mute" class="quiet" aria-pressed="false">Səs: açıq</button>
+  <p class="tip" data-i18n="tip"></p>
 </main>
 
 <section id="pause" class="screen" hidden>
-  <h2>Fasilə</h2>
-  <button id="resume" class="go" data-focus>Davam et</button>
-  <button id="restart">Yenidən başla</button>
-  <button id="toMenu">Menyu</button>
+  <h2 data-i18n="pause"></h2>
+  <button id="resume" class="go" data-focus data-i18n="resume"></button>
+  <button id="restart" data-i18n="restart"></button>
+  <button id="toMenu" data-i18n="menu"></button>
 </section>
 
 <section id="results" class="screen" hidden>
   <h2 id="resTitle"></h2>
   <p id="resNote"></p>
   <table><tbody id="resBody"></tbody></table>
-  <div class="row"><button id="again" class="go" data-focus>Yenidən yarış</button><button id="toMenu2">Menyu</button></div>
+  <div class="row"><button id="again" class="go" data-focus data-i18n="raceAgain"></button><button id="toMenu2" data-i18n="menu"></button></div>
 </section>
 
+<script src="locales/en.js"></script>
+<script src="locales/az.js"></script>
+<script src="js/i18n.js"></script>
 <script src="js/race.js"></script>
 <script src="js/sprites.js"></script>
 <script src="js/render.js"></script>

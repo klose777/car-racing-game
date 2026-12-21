@@ -1,11 +1,12 @@
-/* Bütün şəkillər kodla çəkilir. Hər sprite gecə-gündüz səviyyəsi üzrə bir dəfə hazırlanıb keşdə saxlanır. */
+/* All artwork is drawn in code. Each sprite is baked once per night level and cached. */
 (function (root) {
   'use strict';
 
+  const t = root.I18n.t;
   const LEVELS = 9;
   const cache = new Map();
 
-  function shade(hex, k) { // k<0 tündləşdirir, k>0 açır
+  function shade(hex, k) { // k<0 darkens, k>0 lightens
     const n = parseInt(hex.slice(1), 16);
     const f = v => Math.round(k < 0 ? v * (1 + k) : v + (255 - v) * k);
     return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`;
@@ -22,43 +23,43 @@
     c.fillStyle = g; c.fillRect(x - r, y - r, 2 * r, 2 * r);
   }
 
-  /* ---------- Maşınlar (arxadan görünüş, 400×260) ---------- */
+  /* ---------- Cars (rear view, 400×260) ---------- */
   function sportCar(color) {
     return (c, lean) => {
       const s = lean * 20;
       glowShadow(c);
-      // təkərlər
+      // wheels
       for (const x of [44, 290]) rr(c, x, 158, 66, 84, 12, '#131317');
-      // gövdənin yan tərəfi (dönəndə görünür)
+      // body paint
       const body = c.createLinearGradient(0, 96, 0, 215);
       body.addColorStop(0, shade(color, 0.28)); body.addColorStop(0.35, color); body.addColorStop(1, shade(color, -0.45));
-      // salon
+      // cabin
       poly(c, [[104 + s, 104], [134 + s * 1.7, 40], [266 + s * 1.7, 40], [296 + s, 104]], shade(color, -0.3));
       poly(c, [[136 + s * 1.7, 34], [264 + s * 1.7, 34], [270 + s * 1.7, 46], [130 + s * 1.7, 46]], color);
       const glass = c.createLinearGradient(0, 48, 0, 104);
       glass.addColorStop(0, '#0f1a24'); glass.addColorStop(1, '#4b6473');
       poly(c, [[122 + s, 102], [144 + s * 1.7, 50], [256 + s * 1.7, 50], [278 + s, 102]], glass);
-      // gövdə
+      // body
       c.beginPath();
       c.moveTo(38, 200); c.lineTo(34, 140); c.quadraticCurveTo(40 + s * 0.6, 102, 92 + s * 0.8, 98);
       c.lineTo(308 + s * 0.8, 98); c.quadraticCurveTo(360 + s * 0.6, 102, 366, 140);
       c.lineTo(362, 200); c.closePath(); c.fillStyle = body; c.fill();
-      // zolaqlar
+      // stripes
       c.globalAlpha = 0.9;
       const st = color === '#e9e4d8' ? '#c8102e' : '#f4efe4';
       poly(c, [[178 + s, 98], [192 + s, 98], [190, 136], [174, 136]], st);
       poly(c, [[208 + s, 98], [222 + s, 98], [226, 136], [210, 136]], st);
       c.globalAlpha = 1;
-      // spoyler
+      // spoiler
       rr(c, 84 + s, 84, 10, 24, 2, '#17171b'); rr(c, 306 + s, 84, 10, 24, 2, '#17171b');
       rr(c, 46 + s, 74, 308, 14, 5, shade(color, -0.2));
       rr(c, 46 + s, 74, 308, 5, 4, shade(color, 0.35));
-      // arxa panel
+      // rear panel
       rr(c, 52, 134, 296, 38, 8, '#1a1a1f');
       rr(c, 164, 142, 72, 22, 3, '#ece8dc');
       c.fillStyle = '#23232a'; c.font = '700 16px "Barlow Condensed", sans-serif'; c.textAlign = 'center';
       c.fillText('10 · AZ', 200, 159);
-      // diffuzor
+      // diffuser
       poly(c, [[62, 196], [338, 196], [318, 226], [82, 226]], '#17171b');
       for (let i = 0; i < 5; i++) poly(c, [[134 + i * 32, 200], [138 + i * 32, 200], [137 + i * 32, 224], [133 + i * 32, 224]], '#3a3a42');
       for (const x of [98, 302]) { c.beginPath(); c.arc(x, 208, 10, 0, 7); c.fillStyle = '#9a9a9f'; c.fill(); c.beginPath(); c.arc(x, 208, 7, 0, 7); c.fillStyle = '#0b0b0d'; c.fill(); }
@@ -90,7 +91,7 @@
       if (kind === 'taxi') {
         rr(c, 156 + s * 1.6, top - 20, 88, 22, 5, '#f4c430');
         c.fillStyle = '#1b1b1f'; c.font = '700 19px "Barlow Condensed", sans-serif'; c.textAlign = 'center';
-        c.fillText('TAKSİ', 200 + s * 1.6, top - 3);
+        c.fillText(t('taxi'), 200 + s * 1.6, top - 3);
       }
       rr(c, 160, 160, 80, 24, 3, '#ece8dc');
       rr(c, 48, 196, 304, 20, 8, shade(color, -0.55));
@@ -101,7 +102,7 @@
     for (const x of [64, 304]) rr(c, x, y, 32, kind === 'van' ? 50 : 26, 6, '#f03030');
   };
 
-  /* ---------- Yol kənarı ---------- */
+  /* ---------- Roadside ---------- */
   const P = {
     palm: { w: 300, h: 460, world: 1300, draw(c) {
       c.strokeStyle = '#7a5a3c'; c.lineWidth = 20; c.lineCap = 'round';
@@ -148,9 +149,9 @@
     } },
     block: { w: 360, h: 620, world: 2900, draw(c) { building(c, '#c2a47c', 8, 5); }, emissive(c) { windows(c, 8, 5, 3); } },
     block2: { w: 360, h: 480, world: 2900, draw(c) { building(c, '#a9988a', 6, 6); }, emissive(c) { windows(c, 6, 6, 8); } },
-    adSea: ad('XƏZƏR', 'sahil həlqəsi', '#1f6f78', '#f4efe4'),
-    adTea: ad('ARMUDU', 'çay evi', '#8f2d23', '#f7d9a0'),
-    adRoad: ad('ABŞERON', 'şin və servis', '#e2a72e', '#1c1c21'),
+    adSea: ad('adSea', '#1f6f78', '#f4efe4'),
+    adTea: ad('adTea', '#8f2d23', '#f7d9a0'),
+    adRoad: ad('adRoad', '#e2a72e', '#1c1c21'),
   };
   function lampPost(c, flip) {
     c.save(); if (flip) { c.translate(260, 0); c.scale(-1, 1); }
@@ -184,16 +185,16 @@
       if ((i * 7 + seed * 5) % 11 < 5) rr(c, x, y, w, hh, [w / 2, w / 2, 0, 0], i % 3 ? '#ffcf87' : '#ffe6b5');
     });
   }
-  function ad(title, sub, bg, fg) {
+  function ad(key, bg, fg) {
     return { w: 520, h: 360, world: 1900, draw(c) {
       c.fillStyle = '#4a4a50'; c.fillRect(100, 220, 16, 140); c.fillRect(404, 220, 16, 140);
       rr(c, 0, 6, 520, 226, 6, '#2c2c32'); rr(c, 10, 16, 500, 206, 3, bg);
-      c.fillStyle = fg; c.textAlign = 'center'; c.font = 'italic 700 118px "Barlow Condensed", sans-serif'; c.fillText(title, 260, 138, 460);
-      c.font = '600 44px "Barlow Condensed", sans-serif'; c.fillText(sub, 260, 194, 460);
+      c.fillStyle = fg; c.textAlign = 'center'; c.font = 'italic 700 118px "Barlow Condensed", sans-serif'; c.fillText(t(key + 'Title'), 260, 138, 460);
+      c.font = '600 44px "Barlow Condensed", sans-serif'; c.fillText(t(key + 'Text'), 260, 194, 460);
     } };
   }
 
-  /* ---------- Keş ---------- */
+  /* ---------- Cache ---------- */
   function bake(key, w, h, level, draw, emissive) {
     const id = key + '@' + level;
     let cv = cache.get(id);
@@ -222,6 +223,9 @@
     const em = c => li(c); em.min = 1;
     return bake(`${kind}${color}${l}`, 400, 260, level(night), c => base(c, l), em);
   }
+
+  // Some sprites carry text, so they are baked again after a language change
+  root.I18n.onChange(() => cache.clear());
 
   root.Sprites = { prop, car, glow, shade, poly };
 })(window);

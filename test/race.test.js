@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const R = require('../js/race.js');
 
-// Sadə bot: yolun ortasında qalır, qabaqdakı maşından yayınır
+// Simple bot: keeps to the middle and avoids the car ahead
 function bot(race) {
   const p = race.player;
   let want = 0;
@@ -26,7 +26,7 @@ function run(difficulty, seed, drive = bot, limit = 600) {
   return { race, crashes };
 }
 
-test('trek qapalıdır: hündürlük əvvəldə və sonda eynidir', () => {
+test('the track is closed: height matches at both ends', () => {
   const { segs, length } = R.buildTrack();
   assert.equal(length, segs.length * R.SEG);
   assert.ok(Math.abs(segs[0].y1 - segs[segs.length - 1].y2) < 1);
@@ -34,7 +34,7 @@ test('trek qapalıdır: hündürlük əvvəldə və sonda eynidir', () => {
 });
 
 for (const d of ['easy', 'normal', 'hard']) {
-  test(`bot yarışı bitirir (${d})`, () => {
+  test(`a bot finishes the race (${d})`, () => {
     const rows = [1, 2, 3, 4].map(seed => {
       const { race, crashes } = run(d, seed);
       assert.equal(race.state, 'finished');
@@ -43,19 +43,19 @@ for (const d of ['easy', 'normal', 'hard']) {
       assert.equal(res.length, 8);
       assert.deepEqual(res.map(r => r.place), [1, 2, 3, 4, 5, 6, 7, 8]);
       for (let i = 1; i < 8; i++) assert.ok(res[i].time >= res[i - 1].time);
-      return `${R.formatTime(race.player.finish)} yer ${race.position()} qəza ${crashes} birinci ${R.formatTime(res[0].time)} sonuncu ${R.formatTime(res[7].time)}`;
+      return `${R.formatTime(race.player.finish)} place ${race.position()} crashes ${crashes} first ${R.formatTime(res[0].time)} last ${R.formatTime(res[7].time)}`;
     });
     if (process.env.VERBOSE) console.log(d, rows);
   });
 }
 
-test('qaz verilməsə maşın tərpənmir və sonuncu qalır', () => {
+test('without throttle the car stays put in last place', () => {
   const { race } = run('normal', 5, () => ({}), 40);
   assert.equal(race.player.speed, 0);
   assert.equal(race.position(), 8);
 });
 
-test('yoldan çıxmaq sürəti azaldır', () => {
+test('leaving the road slows the car', () => {
   const race = R.createRace({ seed: 1 });
   race.state = 'racing'; race.cars.length = 0;
   Object.assign(race.player, { z: 50 * R.SEG, x: 1.2, speed: R.MAX_SPEED });
@@ -63,7 +63,7 @@ test('yoldan çıxmaq sürəti azaldır', () => {
   assert.ok(race.player.speed < R.MAX_SPEED * 0.5);
 });
 
-test('vaxt formatı', () => {
+test('time format', () => {
   assert.equal(R.formatTime(83.456), '1:23.46');
   assert.equal(R.formatTime(59.999), '1:00.00');
 });

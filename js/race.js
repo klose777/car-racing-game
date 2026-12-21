@@ -1,15 +1,15 @@
-/* Yarışın məntiqi: trek, fizika, rəqiblər. DOM-dan asılı deyil, ona görə Node-da test olunur. */
+/* Race logic: track, physics, rivals. Independent of the DOM so it can be tested in Node. */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.Race = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
-  const SEG = 200;            // bir yol seqmentinin uzunluğu
+  const SEG = 200;            // length of one road segment
   const LAPS = 3;
-  const MAX_SPEED = 12000;    // vahid/saniyə
+  const MAX_SPEED = 12000;    // units per second
   const KMH = 240 / MAX_SPEED;
-  const CAR_W = 0.3;          // yolun yarı eninə nisbətən
+  const CAR_W = 0.3;          // relative to half the road width
   const CAR_LEN = 420;
   const LANES = [-0.62, 0, 0.62];
   const PROP_HIT = 0.24;
@@ -46,7 +46,7 @@
     };
   }
 
-  /* ---------- Trek ---------- */
+  /* ---------- Track ---------- */
   function buildTrack() {
     const segs = [];
     const lastY = () => (segs.length ? segs[segs.length - 1].y2 : 0);
@@ -66,24 +66,24 @@
       }
     }
 
-    // Bulvar → şəhər → neft yatağı → təpələr → bulvar
-    add(60, 130, 60, 0, 0, 'bulvar');
-    add(50, 90, 50, 2.2, 0, 'bulvar');
-    add(50, 70, 50, -3, 900, 'bulvar');
-    add(40, 60, 40, 0, 200, 'seher');
-    add(40, 60, 40, 4.4, 600, 'seher');
-    add(40, 50, 40, -4.4, 1600, 'seher');
-    add(60, 80, 60, 0, 2600, 'seher');
-    add(50, 90, 50, 2.6, 800, 'neft');
-    add(40, 60, 40, 0, 1800, 'neft');
-    add(40, 60, 40, 0, 500, 'neft');
-    add(50, 110, 50, -3.6, 1500, 'neft');
-    add(50, 60, 50, 5, 3200, 'tepe');
-    add(40, 40, 40, -5, 4200, 'tepe');
-    add(40, 50, 40, 3.4, 2400, 'tepe');
-    add(60, 90, 60, 0, 900, 'tepe');
-    add(50, 100, 50, -2.4, 0, 'bulvar');
-    add(50, 100, 50, 0, 0, 'bulvar');
+    // Boulevard → city → oil field → hills → boulevard
+    add(60, 130, 60, 0, 0, 'boulevard');
+    add(50, 90, 50, 2.2, 0, 'boulevard');
+    add(50, 70, 50, -3, 900, 'boulevard');
+    add(40, 60, 40, 0, 200, 'city');
+    add(40, 60, 40, 4.4, 600, 'city');
+    add(40, 50, 40, -4.4, 1600, 'city');
+    add(60, 80, 60, 0, 2600, 'city');
+    add(50, 90, 50, 2.6, 800, 'oilfield');
+    add(40, 60, 40, 0, 1800, 'oilfield');
+    add(40, 60, 40, 0, 500, 'oilfield');
+    add(50, 110, 50, -3.6, 1500, 'oilfield');
+    add(50, 60, 50, 5, 3200, 'hills');
+    add(40, 40, 40, -5, 4200, 'hills');
+    add(40, 50, 40, 3.4, 2400, 'hills');
+    add(60, 90, 60, 0, 900, 'hills');
+    add(50, 100, 50, -2.4, 0, 'boulevard');
+    add(50, 100, 50, 0, 0, 'boulevard');
 
     decorate(segs);
     return { segs, length: segs.length * SEG };
@@ -94,20 +94,20 @@
     const put = (i, type, x) => { if (segs[i]) segs[i].props.push({ type, x }); };
     for (let i = 6; i < segs.length; i++) {
       const s = segs[i];
-      if (s.zone !== 'tepe' && s.zone !== 'neft' && i % 24 === 0) {
+      if (s.zone !== 'hills' && s.zone !== 'oilfield' && i % 24 === 0) {
         put(i, 'lamp', -1.28); put(i, 'lampR', 1.28);
       }
       if (Math.abs(s.curve) > 3 && i % 10 === 0) {
         put(i, s.curve > 0 ? 'chevR' : 'chevL', s.curve > 0 ? -1.35 : 1.35);
       }
       const side = r() < 0.5 ? -1 : 1;
-      if (s.zone === 'bulvar') {
+      if (s.zone === 'boulevard') {
         if (i % 12 === 5) { put(i, 'palm', -1.6); put(i, 'palm', 1.6); }
         if (r() < 0.05) put(i, 'bush', side * (2 + r() * 2));
-      } else if (s.zone === 'seher') {
+      } else if (s.zone === 'city') {
         if (i % 14 === 3) { put(i, r() < 0.5 ? 'block' : 'block2', -3.1 - r()); put(i, r() < 0.5 ? 'block' : 'block2', 3.1 + r()); }
         if (i % 16 === 9) put(i, 'cypress', side * 1.65);
-      } else if (s.zone === 'neft') {
+      } else if (s.zone === 'oilfield') {
         if (i % 26 === 7) put(i, 'pump', side * (2.4 + r() * 1.6));
         if (r() < 0.12) put(i, r() < 0.5 ? 'rock' : 'bush', side * (1.5 + r() * 4));
       } else {
@@ -117,7 +117,7 @@
     }
   }
 
-  /* ---------- Yarış ---------- */
+  /* ---------- Race ---------- */
   function createRace(opts = {}) {
     const track = opts.track || buildTrack();
     const level = DIFFICULTY[opts.difficulty] || DIFFICULTY.normal;
@@ -125,7 +125,7 @@
     const L = track.length;
     const segAt = z => track.segs[Math.floor(mod(z, L) / SEG) % track.segs.length];
 
-    const player = { isPlayer: true, name: 'Siz', color: '#c8102e', z: -8 * 480, x: 0.4, speed: 0, nitro: 0.5, boosting: false, draft: false, steer: 0, lapTimes: [], lapStart: 0, finish: null };
+    const player = { isPlayer: true, color: '#c8102e', z: -8 * 480, x: 0.4, speed: 0, nitro: 0.5, boosting: false, draft: false, steer: 0, lapTimes: [], lapStart: 0, finish: null };
 
     const cars = [];
     RIVALS.forEach((d, i) => {
@@ -188,7 +188,7 @@
       const pct = p.speed / MAX_SPEED;
       p.steer = input.steer || 0;
 
-      // Hava axını: qabaqdakı maşının arxasında nitro tez dolur
+      // Slipstream: nitro refills faster right behind another car
       p.draft = p.speed > MAX_SPEED * 0.5 && cars.some(c => {
         const g = ahead(p.z, c.z);
         return g > CAR_LEN && g < 2600 && overlap(p.x, c.x, 0.9);
@@ -236,7 +236,7 @@
         if (c.kind === 'rival') {
           const curve = Math.abs(segAt(c.z).curve);
           target *= 1 - curve * 0.014;
-          // Yüngül "rezin" effekti: aralar həddən artıq açılmır
+          // Mild rubber-banding keeps the gaps from growing too large
           if (c.finish == null && player.finish == null) target *= 1 + clamp((player.z - c.z) / 60000, -0.06, 0.05);
           if (c.finish != null) target = MAX_SPEED * 0.45;
         }
@@ -257,7 +257,7 @@
         const rate = c.kind === 'rival' ? 1.1 : 0.4;
         const dx = clamp(c.tx - c.x, -rate * dt, rate * dt) * Math.min(1, c.speed / 3000);
         const nx = c.x + dx;
-        // Yan-yana gedən maşının üstünə çıxma
+        // Never steer into a car that is alongside
         const sideBlocked = everyone.some(o => {
           if (o === c || Math.abs(o.x - nx) >= CAR_W * 1.05 || Math.abs(o.x - nx) >= Math.abs(o.x - c.x)) return false;
           const g = ahead(c.z, o.z);
@@ -293,7 +293,7 @@
         if (g < CAR_LEN && p.speed > c.speed) {
           const hard = p.speed - c.speed > 1500;
           p.speed = c.speed * (hard ? 0.7 : 0.94);
-          // c başqa dövrədə ola bilər: mövqeni oyunçunun öz dövrəsində saxla
+          // c may be on another lap: keep the player on their own lap
           p.z = nearest(p.z, c.z) - CAR_LEN;
           race.events.push(hard ? 'crash' : 'bump');
         } else if (g > L - CAR_LEN && c.speed > p.speed) {
@@ -320,7 +320,7 @@
       }
     }
 
-    /* Yekun cədvəl: hələ gəlməyənlərin vaxtı təxmin olunur */
+    /* Final table: times are estimated for cars still on the track */
     race.results = () => standings().map((c, i) => ({
       place: i + 1, name: c.name, color: c.color, isPlayer: !!c.isPlayer,
       time: c.finish != null ? c.finish : race.time + (LAPS * L - c.z) / (c.top * 0.95), estimated: c.finish == null,
@@ -335,5 +335,5 @@
     return `${m}:${String(s).padStart(2, '0')}.${String(c).padStart(2, '0')}`;
   }
 
-  return { SEG, LAPS, MAX_SPEED, KMH, CAR_W, CAR_LEN, buildTrack, createRace, formatTime, mod, clamp, lerp, rng };
+  return { FIELD: RIVALS.length + 1, SEG, LAPS, MAX_SPEED, KMH, CAR_W, CAR_LEN, buildTrack, createRace, formatTime, mod, clamp, lerp, rng };
 });
