@@ -4,5 +4,5 @@
   "compatibility_date": "2026-09-01",
   "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room" }, { "name": "BOARD", "class_name": "Board" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }, { "tag": "v2", "new_sqlite_classes": ["Board"] }],
-  "vars": { "ALLOWED_ORIGINS": "https://klose777.github.io,https://nusal.net,https://www.nusal.net" }
+  "vars": { "ALLOWED_ORIGINS": "https://nusal.net,https://www.nusal.net" }
 }
