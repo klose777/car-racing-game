@@ -10,7 +10,7 @@ A car racing game that runs in the browser: seven rivals, three laps, and a time
 
 ## Run
 
-Play at https://caspian-circuit.pages.dev, or open `index.html` in a browser. There is nothing to install and no libraries are used. Online play needs an internet connection and works from the published page or a local server, not from the file directly.
+Play at https://nusal.net/games/race/, or open `index.html` in a browser. There is nothing to install and no libraries are used. Online play needs an internet connection and works from the published page or a local server, not from the file directly.
 
 To try it on a phone, start a local server and open `http://YOUR-COMPUTER-IP:8080` from the same network:
 
